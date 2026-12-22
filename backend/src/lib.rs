@@ -2,7 +2,9 @@ pub mod assets;
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod designs;
 pub mod error;
+mod page;
 pub mod state;
 
 use axum::http::{HeaderMap, StatusCode, Version, header};
@@ -35,6 +37,7 @@ pub fn build_app(state: AppState) -> Router {
         .nest("/auth", auth::routes(&state.config))
         .nest("/account", auth::account_routes())
         .nest("/assets", assets::routes())
+        .nest("/designs", designs::routes())
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .layer(auth::session_layer(&state.config, state.db.clone()));

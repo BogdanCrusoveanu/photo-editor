@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE designs SET has_thumbnail = 1 WHERE id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "41c47d672bbb6b52c4f0eaa9165eddbc9810175cfae3683c14f5209bcb099d08"
+}

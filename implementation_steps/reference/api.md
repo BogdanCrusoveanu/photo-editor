@@ -79,6 +79,10 @@ Photos (`kind: upload`) and PNGs made in the app (`kind: cutout`, shown to users
 | `GET /api/assets/{id}/file` and `/thumb` | image bytes, `Cache-Control: private, max-age=31536000, immutable` |
 | `DELETE /api/assets/{id}` | 204, or 409 `ASSET_IN_USE` |
 
+In the list, `nextCursor` is `null` on the last page. `q` is split into words and a name must contain each of the first
+5, in any order. A `limit` outside 1 to 100 or a broken `cursor` answers 400 `BAD_REQUEST`, and so does an empty
+`kind`, `limit` or `cursor`: leave out what is not set.
+
 On upload a `name` over 120 characters is cut, not refused. Without a usable one the file name is used, then "Photo".
 
 A `sourceAssetId` that is not one of the user's assets answers 422 `VALIDATION_FAILED` with that field.
@@ -113,4 +117,9 @@ sent. White = keep. The image and the mask are never written to disk.
 | `POST /api/designs/{id}/duplicate` | 201 `Design`, named "… copy" |
 | `DELETE /api/designs/{id}` | 204 |
 | `PUT /api/designs/{id}/thumbnail` PNG body, up to 1 MB | 204 |
-| `GET /api/designs/{id}/thumbnail?v={revision}` | image |
+| `GET /api/designs/{id}/thumbnail?v={revision}` | `image/png`; 404 until one is uploaded |
+
+A design name is checked like any name: empty or over 120 characters is 422. A duplicate's name is shortened to fit.
+`width` and `height` are whole numbers. A `doc` that fails a check answers 422 with the field `doc`, and one over 2 MB
+413 `FILE_TOO_LARGE`. A thumbnail over 4096 px per side answers 413 `IMAGE_TOO_LARGE`. The list takes `cursor` and `limit` like the list of assets. `v` only makes the address new: the
+thumbnail is sent with an `ETag` and `Cache-Control: private, no-cache`, as it is replaced after its revision is saved.

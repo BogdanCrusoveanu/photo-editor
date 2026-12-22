@@ -8,6 +8,7 @@ use axum_test::TestResponse;
 use axum_test::multipart::{MultipartForm, Part};
 use common::TestApp;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
+use photo_editor::assets::name_key;
 use serde_json::{Value, json};
 
 /// Registers and stays signed in. Returns the user's id.
@@ -454,4 +455,286 @@ async fn a_cached_file_is_not_sent_again() {
     }
     assert_eq!(tags[0], format!("\"{sha256}\"").as_str());
     assert_eq!(tags[1], format!("\"{sha256}-thumb\"").as_str());
+}
+
+/// Adds a row without files, to choose its time and to be quick.
+async fn insert(app: &TestApp, user: &str, id: &str, name: &str, kind: &str, created_at: i64) {
+    sqlx::query(
+        "INSERT INTO assets (id, user_id, kind, name, name_key, mime, byte_size, width, height,
+                             sha256, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'image/png', 1, 1, 1, $1, $6)",
+    )
+    .bind(id)
+    .bind(user)
+    .bind(kind)
+    .bind(name)
+    .bind(name_key(name))
+    .bind(created_at)
+    .execute(&app.db)
+    .await
+    .unwrap();
+}
+
+/// Reads every page of the list, and returns the ids in the order they came.
+async fn all_ids(app: &TestApp, query: &[(&str, &str)]) -> Vec<String> {
+    let mut ids = Vec::new();
+    let mut cursor = None;
+    loop {
+        let mut request = app.server.get("/api/assets");
+        for (key, value) in query {
+            request = request.add_query_param(key, value);
+        }
+        if let Some(cursor) = &cursor {
+            request = request.add_query_param("cursor", cursor);
+        }
+        let response = request.await;
+        response.assert_status_ok();
+        let page = response.json::<Value>();
+        let items = page["items"].as_array().unwrap();
+        ids.extend(
+            items
+                .iter()
+                .map(|item| item["id"].as_str().unwrap().to_owned()),
+        );
+        match page["nextCursor"].as_str() {
+            Some(next) => cursor = Some(next.to_owned()),
+            None => return ids,
+        }
+    }
+}
+
+/// The names found by this search, sorted.
+async fn found(app: &TestApp, q: &str) -> Vec<String> {
+    let response = app.server.get("/api/assets").add_query_param("q", q).await;
+    response.assert_status_ok();
+    let page = response.json::<Value>();
+    let mut names: Vec<String> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["name"].as_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+async fn rename(app: &TestApp, id: &str, name: &str) -> TestResponse {
+    app.server
+        .patch(&format!("/api/assets/{id}"))
+        .json(&json!({ "name": name }))
+        .await
+}
+
+async fn delete(app: &TestApp, id: &str) -> TestResponse {
+    app.server.delete(&format!("/api/assets/{id}")).await
+}
+
+/// Adds a design that uses the asset, as saving one does.
+async fn use_in_design(app: &TestApp, user: &str, design: &str, asset: &str) {
+    sqlx::query(
+        "INSERT INTO designs (id, user_id, name, width, height, doc, schema_version,
+                              created_at, updated_at)
+         VALUES ($1, $2, 'Design', 100, 100, '{}', 1, 0, 0)",
+    )
+    .bind(design)
+    .bind(user)
+    .execute(&app.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO design_assets (design_id, asset_id) VALUES ($1, $2)")
+        .bind(design)
+        .bind(asset)
+        .execute(&app.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn pages_have_no_gap_and_no_repeat() {
+    let (app, user) = signed_in().await;
+    // Groups of 7 share a time, so pages of 50 end inside a group.
+    let mut newest_first = Vec::new();
+    for n in 0..120 {
+        let kind = if n % 3 == 0 { "cutout" } else { "upload" };
+        let id = format!("asset-{n:03}");
+        insert(&app, &user, &id, "Photo", kind, 1000 + n / 7).await;
+        newest_first.insert(0, (id, kind));
+    }
+    let of = |wanted: Option<&str>| -> Vec<String> {
+        newest_first
+            .iter()
+            .filter(|(_, kind)| wanted.is_none_or(|wanted| wanted == *kind))
+            .map(|(id, _)| id.clone())
+            .collect()
+    };
+
+    assert_eq!(all_ids(&app, &[("limit", "50")]).await, of(None));
+    // 50 is the default.
+    let page = app.server.get("/api/assets").await.json::<Value>();
+    assert_eq!(page["items"].as_array().unwrap().len(), 50);
+    // 40 cutouts: the last page is exactly full.
+    for kind in ["cutout", "upload"] {
+        let ids = all_ids(&app, &[("kind", kind), ("limit", "20")]).await;
+        assert_eq!(ids, of(Some(kind)));
+    }
+    let page = app
+        .server
+        .get("/api/assets")
+        .add_query_param("kind", "cutout")
+        .add_query_param("limit", "40")
+        .await
+        .json::<Value>();
+    assert_eq!(page["nextCursor"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_bad_list_request_is_refused() {
+    let (app, _) = signed_in().await;
+    for query in [
+        "limit=0",
+        "limit=101",
+        "limit=ten",
+        "kind=other",
+        "cursor=!!!",
+        // "hello", and "soon:id".
+        "cursor=aGVsbG8",
+        "cursor=c29vbjppZA",
+        "cursor=",
+    ] {
+        let response = app.server.get(&format!("/api/assets?{query}")).await;
+        response.assert_status(StatusCode::BAD_REQUEST);
+        assert_eq!(error_code(&response), "BAD_REQUEST", "{query}");
+    }
+    app.server
+        .get("/api/assets?limit=100")
+        .await
+        .assert_status_ok();
+    let response = app.server.get("/api/assets").clear_cookies().await;
+    response.assert_status(StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn search_finds_every_word_ignoring_capitals_and_accents() {
+    let (app, user) = signed_in().await;
+    let names = ["Floare Roșie", "rosie garden", "100% wool", "a_b", "Sea"];
+    for (n, name) in names.iter().enumerate() {
+        insert(&app, &user, &n.to_string(), name, "upload", n as i64).await;
+    }
+
+    for q in ["floare", "FLOARE", "floáre", "rosie floare", "Roșie  Flo"] {
+        assert_eq!(found(&app, q).await, ["Floare Roșie"], "{q}");
+    }
+    assert_eq!(found(&app, "roșie").await, ["Floare Roșie", "rosie garden"]);
+    // Signs that are wildcards in `LIKE` are ordinary letters.
+    assert_eq!(found(&app, "%").await, ["100% wool"]);
+    assert_eq!(found(&app, "_").await, ["a_b"]);
+    assert!(found(&app, "mountain").await.is_empty());
+    assert!(found(&app, "floare mountain").await.is_empty());
+    assert_eq!(found(&app, "   ").await.len(), names.len());
+    // Words after the fifth are not looked at.
+    assert_eq!(found(&app, "sea sea sea sea sea mountain").await, ["Sea"]);
+}
+
+#[tokio::test]
+async fn search_results_are_paged() {
+    let (app, user) = signed_in().await;
+    for n in 0..9 {
+        let name = if n % 2 == 0 { "Cat" } else { "Dog" };
+        insert(&app, &user, &n.to_string(), name, "upload", n).await;
+    }
+    let ids = all_ids(&app, &[("q", "cat"), ("limit", "2")]).await;
+    assert_eq!(ids, ["8", "6", "4", "2", "0"]);
+}
+
+#[tokio::test]
+async fn another_users_photo_cannot_be_found_or_changed() {
+    let (app, _) = signed_in().await;
+    let hers = upload(&app, &transparent_png(40, 40), "Cat.png").await;
+    let id = hers["id"].as_str().unwrap();
+
+    register(&app, "bob@example.com").await;
+    assert!(found(&app, "cat").await.is_empty());
+    assert!(all_ids(&app, &[]).await.is_empty());
+    for response in [rename(&app, id, "Mine").await, delete(&app, id).await] {
+        response.assert_status(StatusCode::NOT_FOUND);
+    }
+    let name: String = sqlx::query_scalar("SELECT name FROM assets")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(name, "Cat");
+}
+
+#[tokio::test]
+async fn renaming_changes_what_search_finds() {
+    let (app, _) = signed_in().await;
+    let asset = upload(&app, &transparent_png(40, 40), "Cat.png").await;
+    let id = asset["id"].as_str().unwrap();
+
+    let response = rename(&app, id, "  Câine mare ").await;
+    response.assert_status_ok();
+    let mut expected = asset.clone();
+    expected["name"] = json!("Câine mare");
+    assert_eq!(response.json::<Value>(), expected);
+    assert_eq!(found(&app, "caine").await, ["Câine mare"]);
+    assert!(found(&app, "cat").await.is_empty());
+
+    rename(&app, id, &"ș".repeat(120)).await.assert_status_ok();
+    for name in ["", "   ", &"a".repeat(121)] {
+        let response = rename(&app, id, name).await;
+        response.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(response.json::<Value>()["error"]["fields"]["name"].is_string());
+    }
+    let response = rename(&app, "no-such-id", "x").await;
+    response.assert_status(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_used_photo_cannot_be_deleted() {
+    let (app, user) = signed_in().await;
+    let asset = upload(&app, &transparent_png(40, 40), "a.png").await;
+    let id = asset["id"].as_str().unwrap();
+    use_in_design(&app, &user, "first", id).await;
+
+    let response = delete(&app, id).await;
+    response.assert_status(StatusCode::CONFLICT);
+    assert_eq!(error_code(&response), "ASSET_IN_USE");
+    let message = response.json::<Value>()["error"]["message"].clone();
+    assert_eq!(message, "This photo is used in 1 design.");
+
+    use_in_design(&app, &user, "second", id).await;
+    let message = delete(&app, id).await.json::<Value>()["error"]["message"].clone();
+    assert_eq!(message, "This photo is used in 2 designs.");
+    download(&app, &asset, "file").await.assert_status_ok();
+    download(&app, &asset, "thumb").await.assert_status_ok();
+
+    sqlx::query("DELETE FROM designs")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    delete(&app, id).await.assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(count(&app).await, 0);
+    let folder = app.data_dir.join("assets").join(user);
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 0);
+    delete(&app, id).await.assert_status(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn deleting_an_original_keeps_its_cutout() {
+    let (app, user) = signed_in().await;
+    let png = transparent_png(40, 40);
+    let original = upload(&app, &png, "a.png").await;
+    let id = original["id"].as_str().unwrap();
+    let cutout = form(&png, "cut.png")
+        .add_text("kind", "cutout")
+        .add_text("sourceAssetId", id);
+    let cutout = send(&app, cutout).await.json::<Value>();
+    // A file that is gone already does not stop the deletion.
+    fs::remove_file(app.data_dir.join("assets").join(user).join(id)).unwrap();
+
+    delete(&app, id).await.assert_status(StatusCode::NO_CONTENT);
+    let cutout_id = cutout["id"].as_str().unwrap();
+    let kept = app.server.get(&format!("/api/assets/{cutout_id}")).await;
+    assert_eq!(kept.json::<Value>()["sourceAssetId"], Value::Null);
+    download(&app, &cutout, "file").await.assert_status_ok();
 }

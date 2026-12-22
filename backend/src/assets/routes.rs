@@ -8,22 +8,22 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::io::ReaderStream;
 use ts_rs::TS;
 
-use crate::assets::{decode, name, storage, storage_used};
+use crate::assets::{decode, list, name, storage, storage_used};
 use crate::auth::AuthUser;
 use crate::db;
-use crate::error::{ApiError, ApiPath};
+use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::state::AppState;
 
 const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 /// The file, and the other fields and boundaries around it.
 const MAX_BODY_BYTES: usize = 26 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(rename_all = "lowercase")]
 #[ts(export)]
@@ -60,14 +60,21 @@ struct Upload {
     source_asset_id: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Rename {
+    name: String,
+}
+
 /// The routes under `/api/assets`.
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/",
-            post(upload).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+            post(upload)
+                .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+                .get(list::list),
         )
-        .route("/{id}", get(show))
+        .route("/{id}", get(show).patch(rename).delete(remove))
         .route("/{id}/file", get(file))
         .route("/{id}/thumb", get(thumbnail))
 }
@@ -286,6 +293,75 @@ async fn show(
         .await?
         .map(Json)
         .ok_or(ApiError::NotFound)
+}
+
+async fn rename(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    ApiPath(id): ApiPath<String>,
+    ApiJson(body): ApiJson<Rename>,
+) -> Result<Json<Asset>, ApiError> {
+    let name = name::check(&body.name).map_err(|message| invalid("name", message))?;
+    let name_key = name::name_key(name);
+    sqlx::query_as!(
+        Asset,
+        r#"UPDATE assets SET name = $1, name_key = $2 WHERE id = $3 AND user_id = $4
+           RETURNING id AS "id!", kind AS "kind!: AssetKind", name AS "name!", mime AS "mime!",
+                     byte_size AS "byte_size!", width AS "width!", height AS "height!",
+                     source_asset_id, created_at AS "created_at!""#,
+        name,
+        name_key,
+        id,
+        user.id,
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(ApiError::internal)?
+    .map(Json)
+    .ok_or(ApiError::NotFound)
+}
+
+/// Refused while a design uses the asset: the foreign key of `design_assets` blocks the statement.
+async fn remove(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    ApiPath(id): ApiPath<String>,
+) -> Result<StatusCode, ApiError> {
+    // The write lock is held, so no design can change between the refusal and the count.
+    let mut tx = state
+        .db
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(ApiError::internal)?;
+    let deleted = sqlx::query!(
+        "DELETE FROM assets WHERE id = $1 AND user_id = $2",
+        id,
+        user.id,
+    )
+    .execute(&mut *tx)
+    .await;
+
+    match deleted {
+        Ok(done) if done.rows_affected() == 0 => Err(ApiError::NotFound),
+        Ok(_) => {
+            tx.commit().await.map_err(ApiError::internal)?;
+            storage::delete(&state.config.data_dir, &user.id, &id).await;
+            Ok(StatusCode::NO_CONTENT)
+        }
+        Err(error)
+            if error
+                .as_database_error()
+                .is_some_and(|error| error.is_foreign_key_violation()) =>
+        {
+            let designs =
+                sqlx::query_scalar!("SELECT COUNT(*) FROM design_assets WHERE asset_id = $1", id,)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(ApiError::internal)?;
+            Err(ApiError::AssetInUse { designs })
+        }
+        Err(error) => Err(ApiError::internal(error)),
+    }
 }
 
 async fn file(

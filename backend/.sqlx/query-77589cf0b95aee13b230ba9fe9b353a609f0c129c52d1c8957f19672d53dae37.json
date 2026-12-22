@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CAST(value AS TEXT) AS \"id!: String\" FROM json_each($1)\n           WHERE value NOT IN (SELECT id FROM assets WHERE user_id = $2)\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "77589cf0b95aee13b230ba9fe9b353a609f0c129c52d1c8957f19672d53dae37"
+}

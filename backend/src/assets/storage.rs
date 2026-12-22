@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 
+use crate::db;
+
 /// The original bytes of an asset.
 pub(super) fn file_path(data_dir: &Path, user_id: &str, asset_id: &str) -> PathBuf {
     data_dir.join("assets").join(user_id).join(asset_id)
@@ -46,12 +48,13 @@ pub(super) async fn delete(data_dir: &Path, user_id: &str, asset_id: &str) {
     }
 }
 
-/// Writes to a `.tmp` file first, so the file at `path` is never half written.
-async fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Writes to a `.tmp` file first, so the file at `path` is never half written. Two writes of the
+/// same file at once do not share it.
+pub(crate) async fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).await?;
     }
-    let temporary = path.with_added_extension("tmp");
+    let temporary = path.with_added_extension(format!("{}.tmp", db::new_id()));
     let written = async {
         let mut file = fs::File::create(&temporary).await?;
         file.write_all(bytes).await?;
@@ -66,7 +69,7 @@ async fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     written
 }
 
-async fn remove_file(path: &Path) {
+pub(crate) async fn remove_file(path: &Path) {
     if let Err(error) = fs::remove_file(path).await
         && error.kind() != ErrorKind::NotFound
     {

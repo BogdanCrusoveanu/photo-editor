@@ -1,15 +1,18 @@
 //! Stored photos and PNGs, see `api.md § Assets` and `database.md § Files`.
 
 mod decode;
+mod list;
 mod name;
 mod routes;
-mod storage;
+pub(crate) mod storage;
 
 use sqlx::SqlitePool;
 
 use crate::error::ApiError;
 
+pub use list::AssetPage;
 pub use name::name_key;
+pub(crate) use name::{MAX_NAME_CHARS, check as check_name};
 pub use routes::{Asset, AssetKind, routes};
 
 /// Bytes taken by the user's photos and fonts, which count against the quota.

@@ -21,7 +21,12 @@ each other.
 
 ## Done when
 
-- [ ] Tests: full life cycle; saving with an old revision gives 409 and keeps the newer document; two saves at the same
+- [x] Tests: full life cycle; saving with an old revision gives 409 and keeps the newer document; two saves at the same
       moment give one success and one 409
-- [ ] Tests: a photo of another user 422; 501 items 422; document over 2 MB 413; another user's design 404 on every call
-- [ ] `design_assets` matches the document after adding and removing photos
+- [x] Tests: a photo of another user 422; 501 items 422; document over 2 MB 413; another user's design 404 on every call
+- [x] `design_assets` matches the document after adding and removing photos
+
+## Notes
+
+- Also outside the listed files: `page.rs` (paging shared with assets), unique `.tmp` names in `assets/storage.rs`.
+- `serde_json` has `float_roundtrip`, so a saved document reopens with the same numbers.

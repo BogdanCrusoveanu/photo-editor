@@ -71,8 +71,8 @@ pub enum ApiError {
     EmailTaken,
     #[error("This design was changed somewhere else.")]
     RevisionConflict,
-    #[error("This photo is used in a design.")]
-    AssetInUse,
+    #[error("This photo is used in {designs} design{}.", if *designs == 1 { "" } else { "s" })]
+    AssetInUse { designs: i64 },
     #[error("The file is too large.")]
     FileTooLarge,
     #[error("The image has too many pixels.")]
@@ -111,7 +111,7 @@ impl ApiError {
             Self::NotFound => ErrorCode::NotFound,
             Self::EmailTaken => ErrorCode::EmailTaken,
             Self::RevisionConflict => ErrorCode::RevisionConflict,
-            Self::AssetInUse => ErrorCode::AssetInUse,
+            Self::AssetInUse { .. } => ErrorCode::AssetInUse,
             Self::FileTooLarge => ErrorCode::FileTooLarge,
             Self::ImageTooLarge => ErrorCode::ImageTooLarge,
             Self::QuotaExceeded => ErrorCode::QuotaExceeded,
@@ -131,7 +131,9 @@ impl ApiError {
             Self::Unauthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::RegistrationClosed | Self::CrossSiteRequest => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
-            Self::EmailTaken | Self::RevisionConflict | Self::AssetInUse => StatusCode::CONFLICT,
+            Self::EmailTaken | Self::RevisionConflict | Self::AssetInUse { .. } => {
+                StatusCode::CONFLICT
+            }
             Self::FileTooLarge | Self::ImageTooLarge | Self::QuotaExceeded => {
                 StatusCode::PAYLOAD_TOO_LARGE
             }

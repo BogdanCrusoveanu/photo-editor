@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM design_assets WHERE design_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "96faa89c5e52a9b35b1ab997fb0e2ab6f33c732453fee843a99556a29ff730f6"
+}

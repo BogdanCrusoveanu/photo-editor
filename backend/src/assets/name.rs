@@ -3,7 +3,7 @@
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-const MAX_CHARS: usize = 120;
+pub(crate) const MAX_NAME_CHARS: usize = 120;
 
 /// The name in lower case without accents. Used to store a name and to search for one.
 pub fn name_key(name: &str) -> String {
@@ -12,6 +12,16 @@ pub fn name_key(name: &str) -> String {
         .nfd()
         .filter(|c| !is_combining_mark(*c))
         .collect()
+}
+
+/// A name the user typed to rename an asset, trimmed. Unlike on upload, a long one is refused.
+pub(crate) fn check(name: &str) -> Result<&str, &'static str> {
+    let name = name.trim();
+    match name.chars().count() {
+        0 => Err("Enter a name."),
+        1..=MAX_NAME_CHARS => Ok(name),
+        _ => Err("Use at most 120 characters."),
+    }
 }
 
 /// The name of a new asset: the one sent, or else the file name without its ending.
@@ -33,7 +43,7 @@ fn stem(file_name: &str) -> &str {
 }
 
 fn shortened(name: &str) -> String {
-    let cut: String = name.trim().chars().take(MAX_CHARS).collect();
+    let cut: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
     cut.trim_end().to_owned()
 }
 

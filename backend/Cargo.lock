@@ -1630,6 +1630,7 @@ dependencies = [
  "argon2",
  "axum",
  "axum-test",
+ "base64",
  "image",
  "serde",
  "serde_json",

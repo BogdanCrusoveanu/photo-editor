@@ -21,8 +21,13 @@ Photos and saved PNGs can be listed, found by name, renamed and cleaned up, with
 
 ## Done when
 
-- [ ] Tests: 120 photos read in pages of 50 with no gap or repeat, also when several share one timestamp, and with a filter
-- [ ] Tests for search: other capitals, accents on either side, two words in the other order, `%`, no result, only spaces
-- [ ] Tests: another user's photos never appear in a search; renaming to an empty name gives 422
-- [ ] Tests: deleting a used photo gives 409 and keeps it; after deleting the design it works
-- [ ] Deleting an original keeps its cutout, with `sourceAssetId` now null
+- [x] Tests: 120 photos read in pages of 50 with no gap or repeat, also when several share one timestamp, and with a filter
+- [x] Tests for search: other capitals, accents on either side, two words in the other order, `%`, no result, only spaces
+- [x] Tests: another user's photos never appear in a search; renaming to an empty name gives 422
+- [x] Tests: deleting a used photo gives 409 and keeps it; after deleting the design it works
+- [x] Deleting an original keeps its cutout, with `sourceAssetId` now null
+
+## Notes
+
+- Built before 030: the tables exist already, so the delete tests add the design rows with SQL.
+- Also changed `error.rs` (`ASSET_IN_USE` carries the number of designs) and added the crate `base64`.

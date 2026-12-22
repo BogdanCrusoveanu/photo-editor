@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE designs\n         SET doc = $1, width = $2, height = $3, schema_version = $4, updated_at = $5,\n             revision = revision + 1\n         WHERE id = $6 AND user_id = $7 AND revision = $8",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "1bf7f7236a9a35f68b695024dc512b014bc5a1d797f011a2648b53fd6f4506b2"
+}

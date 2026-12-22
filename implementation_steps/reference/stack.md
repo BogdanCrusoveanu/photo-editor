@@ -28,11 +28,12 @@ Rust stable, 1.94 or newer (sqlx needs it), edition 2024.
 [dependencies]
 argon2 = "0.6"
 axum = { version = "0.8.9", features = ["multipart", "macros"] }
+base64 = "0.22"                 # list cursors
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 ndarray = "0.17"                # story 081
 ort = "=2.0.0-rc.15"            # story 081; pre-release, so pinned exactly
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }   # a saved design reopens with the same numbers
 sha2 = "0.10"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 thiserror = "2"

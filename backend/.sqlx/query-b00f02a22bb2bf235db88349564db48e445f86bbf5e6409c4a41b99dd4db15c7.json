@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO design_assets (design_id, asset_id) SELECT $1, value FROM json_each($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b00f02a22bb2bf235db88349564db48e445f86bbf5e6409c4a41b99dd4db15c7"
+}

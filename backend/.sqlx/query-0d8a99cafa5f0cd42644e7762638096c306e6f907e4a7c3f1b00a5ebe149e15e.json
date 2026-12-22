@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO design_assets (design_id, asset_id)\n         SELECT $1, asset_id FROM design_assets WHERE design_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "0d8a99cafa5f0cd42644e7762638096c306e6f907e4a7c3f1b00a5ebe149e15e"
+}
