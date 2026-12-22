@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -30,8 +31,10 @@ pub struct Health {
 pub fn build_app(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .nest("/auth", auth::routes(&state.config))
         .fallback(not_found)
-        .method_not_allowed_fallback(not_found);
+        .method_not_allowed_fallback(not_found)
+        .layer(auth::session_layer(&state.config, state.db.clone()));
 
     let static_dir = &state.config.static_dir;
     // `fallback`, not `not_found_service`: the app shell must answer 200.

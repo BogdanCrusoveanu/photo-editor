@@ -31,6 +31,7 @@ JSON in camelCase under `/api`. Request and response types are Rust structs expo
 | Font | 10 MB, TTF or OTF, 100 files per user |
 | Design document | 2 MB, 500 items, 16 to 8000 px per side |
 | Names | 1 to 120 characters after trimming |
+| Email | at most 254 bytes |
 | Password | 10 to 128 characters |
 | Login and register | burst of 10 per address, then one every 6 s |
 

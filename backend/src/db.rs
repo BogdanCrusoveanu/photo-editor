@@ -6,6 +6,7 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use time::OffsetDateTime;
+use tower_sessions_sqlx_store::SqliteStore;
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +36,8 @@ pub async fn connect(data_dir: &Path) -> Result<SqlitePool, DbError> {
         .await?;
 
     sqlx::migrate!().run(&pool).await?;
+    // The store owns the layout of its table, so it is not one of our migrations.
+    SqliteStore::new(pool.clone()).migrate().await?;
     Ok(pool)
 }
 

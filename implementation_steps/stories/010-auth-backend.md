@@ -25,7 +25,12 @@ People can create an account and stay signed in through a secure cookie.
 
 ## Done when
 
-- [ ] Tests: register → `me` → logout → `me` gives 401; email in capitals logs in; duplicate email 409; short password 422;
+- [x] Tests: register → `me` → logout → `me` gives 401; email in capitals logs in; duplicate email 409; short password 422;
       wrong password and unknown email give identical answers; the 11th quick login gives 429; closed registration 403
-- [ ] The session id changes on login
-- [ ] The database holds only an `$argon2id$` hash
+- [x] The session id changes on login
+- [x] The database holds only an `$argon2id$` hash
+
+## Notes
+
+- "30 days since last use" counts whole days: a session is re-saved on its first request of each day.
+- `db::connect` creates the session table, and `lib.rs` puts the session layer on all of `/api`.

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use photo_editor::config::Config;
 use photo_editor::state::AppState;
-use photo_editor::{build_app, db};
+use photo_editor::{auth, build_app, db};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -34,6 +34,8 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
     let db = db::connect(&config.data_dir).await?;
     let listener = TcpListener::bind(config.bind).await?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
+
+    tokio::spawn(auth::delete_expired_sessions(db.clone()));
 
     let app = build_app(AppState::new(config, db.clone()));
     axum::serve(

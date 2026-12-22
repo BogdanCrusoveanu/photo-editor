@@ -25,6 +25,11 @@ pub struct TestApp {
 
 impl TestApp {
     pub async fn new() -> Self {
+        Self::with(|_| {}).await
+    }
+
+    /// Like `new`, with settings changed by `change`.
+    pub async fn with(change: impl FnOnce(&mut Config)) -> Self {
         // Windows cannot delete a database that is still open, and closing the pool cannot be
         // left to `drop`. The folders are under `target/`, so `cargo clean` removes leftovers.
         let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
@@ -33,6 +38,9 @@ impl TestApp {
         let mut config = Config::from_lookup(|_| Ok(None)).unwrap();
         config.data_dir = dir.path().join("data");
         config.static_dir = dir.path().to_path_buf();
+        // The test server speaks plain HTTP.
+        config.cookie_secure = false;
+        change(&mut config);
 
         let data_dir = config.data_dir.clone();
         let db = db::connect(&data_dir).await.unwrap();

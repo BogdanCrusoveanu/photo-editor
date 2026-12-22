@@ -55,7 +55,7 @@ Status: `todo` · `doing` · `blocked` · `done`. Size: S = small, M = medium, L
 
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
-| [010](stories/010-auth-backend.md) | Register, log in, log out: backend | 004 | M | todo |
+| [010](stories/010-auth-backend.md) | Register, log in, log out: backend | 004 | M | done |
 | [011](stories/011-auth-frontend.md) | Register, log in, log out: frontend | 005, 006, 010 | M | todo |
 | [012](stories/012-account-settings.md) | Account settings and password reset command | 011 | M | todo |
 
