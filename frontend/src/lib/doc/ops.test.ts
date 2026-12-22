@@ -1,0 +1,198 @@
+import { describe, expect, test } from 'vitest';
+import { createDoc, createPhoto, createShape, createText } from './create.ts';
+import {
+  addItems,
+  canDelete,
+  canEdit,
+  canSelectOnCanvas,
+  canTransform,
+  moveItems,
+  removeItems,
+  renameItem,
+  reorderItems,
+  resizeItem,
+  setLock,
+  setVisible,
+  updateItems
+} from './ops.ts';
+import type { DesignDoc, Lock } from './types.ts';
+
+/** Three items, back to front: a, b, c. The lock is that of `b`. */
+const sample = (lock: Lock = 'none') =>
+  createDoc({
+    items: [
+      createPhoto({ id: 'a' }),
+      createShape({ id: 'b', lock, x: 10, y: 20 }),
+      createText({ id: 'c' })
+    ]
+  });
+
+const order = (doc: DesignDoc) => doc.items.map((item) => item.id).join('');
+const item = (doc: DesignDoc, id: string) => doc.items.find((i) => i.id === id)!;
+
+/** The items with these ids changed, all others are the very same objects. */
+function expectOnlyChanged(before: DesignDoc, after: DesignDoc, ids: string[]) {
+  expect(after).not.toBe(before);
+  for (const old of before.items) {
+    if (ids.includes(old.id)) expect(item(after, old.id)).not.toBe(old);
+    else expect(item(after, old.id)).toBe(old);
+  }
+}
+
+// One block for each row of the lock table.
+describe.each<[Lock]>([['none'], ['position'], ['all']])('lock %s', (lock) => {
+  const doc = sample(lock);
+  const b = item(doc, 'b');
+
+  test('select on the canvas', () => {
+    expect(canSelectOnCanvas(b)).toBe(lock !== 'all');
+  });
+
+  test('move, resize, rotate', () => {
+    const free = lock === 'none';
+    expect(canTransform(b)).toBe(free);
+    for (const edit of [
+      moveItems(doc, ['b'], 5, 0),
+      resizeItem(doc, 'b', { w: 50, h: 60 }),
+      updateItems(doc, ['b'], { rotation: 30 })
+    ]) {
+      expect(edit === doc).toBe(!free);
+    }
+  });
+
+  test('change photo, fit, colour, text, opacity', () => {
+    const allowed = lock !== 'all';
+    expect(canEdit(b)).toBe(allowed);
+    const faded = updateItems(doc, ['b'], { opacity: 0.5 });
+    expect(item(faded, 'b').opacity).toBe(allowed ? 0.5 : 1);
+  });
+
+  test('reorder, rename, hide', () => {
+    expect(order(reorderItems(doc, ['b'], 'front'))).toBe('acb');
+    expect(item(renameItem(doc, 'b', 'New'), 'b').name).toBe('New');
+    expect(item(setVisible(doc, ['b'], false), 'b').visible).toBe(false);
+  });
+
+  test('delete', () => {
+    expect(canDelete(b)).toBe(lock === 'none');
+    expect(order(removeItems(doc, ['b']))).toBe(lock === 'none' ? 'ac' : 'abc');
+  });
+
+  test('unlock', () => {
+    expect(item(setLock(doc, ['b'], 'none'), 'b').lock).toBe('none');
+  });
+});
+
+describe('a mixed selection', () => {
+  test.each<[Lock]>([['position'], ['all']])('leaves the %s one alone', (lock) => {
+    const doc = sample(lock);
+    const moved = moveItems(doc, ['a', 'b', 'c'], 5, 5);
+    expectOnlyChanged(doc, moved, ['a', 'c']);
+    expect(order(removeItems(doc, ['a', 'b', 'c']))).toBe('b');
+  });
+
+  test('takes of one patch what each lock allows', () => {
+    const doc = sample('position');
+    const after = updateItems(doc, ['b'], { x: 99, opacity: 0.5 });
+    expect(item(after, 'b')).toMatchObject({ x: 10, opacity: 0.5 });
+  });
+});
+
+describe('edits', () => {
+  const doc = sample();
+
+  test.each<[string, (d: DesignDoc) => DesignDoc, string[]]>([
+    ['update', (d) => updateItems(d, ['b'], { opacity: 0.5 }), ['b']],
+    ['move', (d) => moveItems(d, ['a', 'c'], 1, 0), ['a', 'c']],
+    ['resize', (d) => resizeItem(d, 'b', { w: 10, h: 10, x: 0, y: 0 }), ['b']],
+    ['set lock', (d) => setLock(d, ['c'], 'all'), ['c']],
+    ['hide', (d) => setVisible(d, ['c'], false), ['c']],
+    ['rename', (d) => renameItem(d, 'a', 'Sea'), ['a']],
+    ['reorder', (d) => reorderItems(d, ['a'], 'front'), []],
+    ['add', (d) => addItems(d, [createShape()]), []]
+  ])('%s keeps the other items', (_, edit, changed) => {
+    expectOnlyChanged(doc, edit(doc), changed);
+  });
+
+  test('remove keeps the other items', () => {
+    const after = removeItems(doc, ['b']);
+    expect(after.items).toHaveLength(2);
+    expect(after.items[0]).toBe(doc.items[0]);
+    expect(after.items[1]).toBe(doc.items[2]);
+  });
+
+  test.each<[string, (d: DesignDoc) => DesignDoc]>([
+    ['adding nothing', (d) => addItems(d, [])],
+    ['removing an unknown id', (d) => removeItems(d, ['z'])],
+    ['updating to the same values', (d) => updateItems(d, ['a'], { opacity: 1 })],
+    [
+      'updating to an equal object',
+      (d) =>
+        updateItems(d, ['a'], {
+          adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0 }
+        })
+    ],
+    ['a key the kind does not have', (d) => updateItems(d, ['a'], { text: 'Hi' })],
+    ['a value that is not a number', (d) => updateItems(d, ['a'], { x: NaN })],
+    ['moving by nothing', (d) => moveItems(d, ['a'], 0, 0)],
+    ['resizing to the same size', (d) => resizeItem(d, 'b', { w: 300, h: 300 })],
+    ['turning a full circle', (d) => updateItems(d, ['a'], { rotation: 360 })],
+    ['the same lock', (d) => setLock(d, ['a'], 'none')],
+    ['showing what is visible', (d) => setVisible(d, ['a'], true)],
+    ['the same name', (d) => renameItem(d, 'a', ' Photo ')],
+    ['an empty name', (d) => renameItem(d, 'a', '  ')],
+    ['the front item to the front', (d) => reorderItems(d, ['c'], 'front')],
+    ['the front item forward', (d) => reorderItems(d, ['c'], 'forward')],
+    ['the back item backward', (d) => reorderItems(d, ['a'], 'backward')],
+    ['a drop where it was', (d) => reorderItems(d, ['b'], 1)]
+  ])('%s returns the same document', (_, edit) => {
+    expect(edit(doc)).toBe(doc);
+  });
+
+  test('keeps values inside their limits', () => {
+    const after = updateItems(doc, ['a'], { w: 1, h: -5, rotation: 270, opacity: 2 });
+    expect(item(after, 'a')).toMatchObject({ w: 4, h: 4, rotation: -90, opacity: 1 });
+  });
+
+  test('keeps text numbers inside their limits', () => {
+    const after = updateItems(doc, ['c'], { size: 0, weight: 5000, lineHeight: 0 });
+    expect(item(after, 'c')).toMatchObject({ size: 4, weight: 900, lineHeight: 1.2 });
+  });
+
+  test('flips an item whose position is locked', () => {
+    const after = updateItems(sample('position'), ['b'], { flipX: true, flipY: true });
+    expect(item(after, 'b')).toMatchObject({ flipX: true, flipY: true });
+  });
+
+  test('takes a place outside the list as its nearest end', () => {
+    expect(order(addItems(doc, [createShape({ id: 'd' })], -1))).toBe('dabc');
+    expect(reorderItems(doc, ['b'], NaN)).toBe(doc);
+  });
+
+  test('does not change the id, kind or lock', () => {
+    const patch = { id: 'z', kind: 'text', lock: 'all' } as object;
+    expect(updateItems(doc, ['a'], patch)).toBe(doc);
+  });
+
+  test('adds in front or at a place', () => {
+    const added = createShape({ id: 'd' });
+    expect(order(addItems(doc, [added]))).toBe('abcd');
+    expect(order(addItems(doc, [added], 1))).toBe('adbc');
+  });
+});
+
+describe('reorder', () => {
+  const doc = createDoc({ items: ['a', 'b', 'c', 'd', 'e'].map((id) => createShape({ id })) });
+
+  test.each<[string[], Parameters<typeof reorderItems>[2], string]>([
+    [['b', 'd'], 'front', 'acebd'],
+    [['b', 'd'], 'back', 'bdace'],
+    [['b', 'd'], 'forward', 'acbed'],
+    [['b', 'd'], 'backward', 'badce'],
+    [['b', 'c'], 'forward', 'adbce'],
+    [['d', 'e'], 'forward', 'abcde'],
+    [['e', 'a'], 2, 'bcaed']
+  ])('%j to %s', (ids, to, expected) => {
+    expect(order(reorderItems(doc, ids, to))).toBe(expected);
+  });
+});

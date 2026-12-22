@@ -1,0 +1,80 @@
+// Positions, rotation and units. Angles are degrees clockwise on screen, where y points down.
+
+export type Point = { x: number; y: number };
+/** An upright box, `x` and `y` at its top left corner. */
+export type Box = { x: number; y: number; w: number; h: number };
+/** A box as items have it: `x` and `y` at the centre, turned around it. */
+export type RotatedBox = { x: number; y: number; w: number; h: number; rotation: number };
+export type Unit = 'px' | 'cm' | 'mm' | 'inch';
+
+export type Placement = { fit: 'cover' | 'contain'; zoom: number; panX: number; panY: number };
+
+/** Where a photo is drawn in its frame, see `document-model.md § Placing a photo in its frame`. */
+export function placeImage(
+  frameW: number,
+  frameH: number,
+  imgW: number,
+  imgH: number,
+  { fit, zoom, panX, panY }: Placement
+): Box {
+  const scale = (fit === 'cover' ? Math.max : Math.min)(frameW / imgW, frameH / imgH) * zoom;
+  const w = imgW * scale;
+  const h = imgH * scale;
+  const x = (frameW - w) / 2 + (panX * Math.abs(w - frameW)) / 2;
+  const y = (frameH - h) / 2 + (panY * Math.abs(h - frameH)) / 2;
+  return { x, y, w, h };
+}
+
+export function rotatePoint(point: Point, centre: Point, degrees: number): Point {
+  const angle = (degrees * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const dx = point.x - centre.x;
+  const dy = point.y - centre.y;
+  return { x: centre.x + dx * cos - dy * sin, y: centre.y + dx * sin + dy * cos };
+}
+
+/** Top left, top right, bottom right, bottom left, as they are before turning. */
+export function cornerPoints(box: RotatedBox): [Point, Point, Point, Point] {
+  const at = (sx: number, sy: number) =>
+    rotatePoint({ x: box.x + (sx * box.w) / 2, y: box.y + (sy * box.h) / 2 }, box, box.rotation);
+  return [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+}
+
+/** The upright box around a turned one. */
+export function rotatedBounds(box: RotatedBox): Box {
+  const points = cornerPoints(box);
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/** The smallest box around all of them, or null for none. */
+export function uniteBoxes(boxes: readonly Box[]): Box | null {
+  if (boxes.length === 0) return null;
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  const right = Math.max(...boxes.map((b) => b.x + b.w));
+  const bottom = Math.max(...boxes.map((b) => b.y + b.h));
+  return { x, y, w: right - x, h: bottom - y };
+}
+
+/** The same direction, -180 < result <= 180. */
+export function normalizeAngle(degrees: number): number {
+  // Angles already in range stay exactly as they are.
+  if (degrees > -180 && degrees <= 180) return degrees;
+  const turned = ((degrees % 360) + 360) % 360;
+  return turned > 180 ? turned - 360 : turned;
+}
+
+const PER_INCH = { cm: 2.54, mm: 25.4, inch: 1 } as const;
+
+export function toPx(value: number, unit: Unit, dpi: number): number {
+  return unit === 'px' ? value : (value / PER_INCH[unit]) * dpi;
+}
+
+export function fromPx(px: number, unit: Unit, dpi: number): number {
+  return unit === 'px' ? px : (px / dpi) * PER_INCH[unit];
+}

@@ -87,7 +87,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
 | [030](stories/done/030-designs-api.md) | Designs API | 020 | M | done |
-| [031](stories/todo/031-document-model.md) | Document model and geometry | 003 | M | todo |
+| [031](stories/done/031-document-model.md) | Document model and geometry | 003 | M | done |
 | [032](stories/todo/032-dashboard.md) | Dashboard | 011, 030, 031 | M | todo |
 | [033](stories/todo/033-new-design.md) | New design: shape and dimensions | 032 | M | todo |
 

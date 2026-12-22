@@ -19,8 +19,13 @@ The complete, tested description of a design in plain TypeScript. Everything in 
 
 ## Done when
 
-- [ ] The placement table in the reference passes as tests
-- [ ] For every shape kind, the traced path touches all four sides of a 300 × 200 box
-- [ ] Every row of the lock table has a test
-- [ ] Every edit keeps untouched items identical (`===`) and returns the same document when nothing changes
-- [ ] `parseDoc` rejects a wrong type, a negative size, an unknown kind and version 2, each naming the field
+- [x] The placement table in the reference passes as tests
+- [x] For every shape kind, the traced path touches all four sides of a 300 × 200 box
+- [x] Every row of the lock table has a test
+- [x] Every edit keeps untouched items identical (`===`) and returns the same document when nothing changes
+- [x] `parseDoc` rejects a wrong type, a negative size, an unknown kind and version 2, each naming the field
+
+## Notes
+
+- Flipping counts as a change of look, so it is allowed with lock `position`.
+- Removing items does not yet dissolve a group with one member left: groups come with story 062.
