@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 
 use axum::Json;
+use axum::extract::multipart::{MultipartError, MultipartRejection};
 use axum::extract::rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts};
 use axum::http::StatusCode;
@@ -187,7 +188,14 @@ macro_rules! from_rejection {
     )*};
 }
 
-from_rejection!(BytesRejection, JsonRejection, PathRejection, QueryRejection);
+from_rejection!(
+    BytesRejection,
+    JsonRejection,
+    MultipartError,
+    MultipartRejection,
+    PathRejection,
+    QueryRejection
+);
 
 // Handlers use these in place of axum's extractors, so rejections get the API's error format.
 

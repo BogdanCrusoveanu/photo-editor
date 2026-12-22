@@ -26,7 +26,14 @@ A signed-in user can upload a photo and get it back, unchanged and private.
 
 ## Done when
 
-- [ ] Tests with small fixtures: PNG with transparency, JPEG, WebP, JPEG with EXIF orientation 6 (width and height swapped)
-- [ ] Tests: text file renamed to `.png` 415; over 25 MB 413; header claiming 50,000 × 50,000 px 413 without high memory
+- [x] Tests with small fixtures: PNG with transparency, JPEG, WebP, JPEG with EXIF orientation 6 (width and height swapped)
+- [x] Tests: text file renamed to `.png` 415; over 25 MB 413; header claiming 50,000 × 50,000 px 413 without high memory
       use; over quota 413; another user's photo 404; the same file twice gives one row
-- [ ] The downloaded bytes equal the uploaded bytes
+- [x] The downloaded bytes equal the uploaded bytes
+
+## Notes
+
+- Also changed `state.rs` (decode limit), `lib.rs`, `error.rs` and `auth/routes.rs` (shares the storage sum).
+- Added `tokio-util` to stream files, and tokio's `io-util` to write them.
+- 25 MB means 25 × 1024 × 1024 bytes. An empty name with no usable file name becomes "Photo".
+- `GET /api/assets/{id}` is included here, as no other story names it.

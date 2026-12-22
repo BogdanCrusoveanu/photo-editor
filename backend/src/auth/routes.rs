@@ -15,6 +15,7 @@ use tower_governor::{GovernorError, GovernorLayer};
 use tower_sessions::Session;
 use ts_rs::TS;
 
+use crate::assets;
 use crate::auth::password;
 use crate::auth::session::{AuthUser, sign_in};
 use crate::config::Config;
@@ -214,15 +215,7 @@ async fn logout(session: Session) -> Result<StatusCode, ApiError> {
 }
 
 async fn me(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Me>, ApiError> {
-    let storage_used = sqlx::query_scalar!(
-        r#"SELECT (SELECT COALESCE(SUM(byte_size), 0) FROM assets WHERE user_id = $1)
-                + (SELECT COALESCE(SUM(byte_size), 0) FROM fonts WHERE user_id = $1)
-           AS "used!: i64""#,
-        user.id,
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(ApiError::internal)?;
+    let storage_used = assets::storage_used(&state.db, &user.id).await?;
     Ok(Json(Me {
         user,
         storage_used,

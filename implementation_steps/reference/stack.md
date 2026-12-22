@@ -37,7 +37,8 @@ sha2 = "0.10"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 thiserror = "2"
 time = "0.3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "net", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util", "net", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }   # streams stored files into responses
 tower-http = { version = "0.7.1", features = ["csrf", "fs", "trace", "limit", "set-header", "compression-gzip"] }
 tower-sessions = "0.15"
 tower-sessions-sqlx-store = { version = "0.16", features = ["sqlite"] }
@@ -46,7 +47,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ts-rs = "12"
 ttf-parser = "0.25"             # story 063; not part of the checked set
-unicode-normalization = "0.1"   # story 021; not part of the checked set
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4", "v7"] }   # v4: reset passwords
 
 [dev-dependencies]

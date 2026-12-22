@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO assets (id, user_id, source_asset_id, kind, name, name_key, mime, byte_size,\n                             width, height, sha256, created_at)\n         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12\n         WHERE (SELECT COALESCE(SUM(byte_size), 0) FROM assets WHERE user_id = $2)\n             + (SELECT COALESCE(SUM(byte_size), 0) FROM fonts WHERE user_id = $2) + $8 <= $13",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "b29321b12c91c34cb46d7e416ef655fb13a1d93d0ac6283a0883e9946f018454"
+}

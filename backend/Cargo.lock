@@ -1639,6 +1639,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "tokio-util",
  "tower-http",
  "tower-sessions",
  "tower-sessions-sqlx-store",
@@ -1646,6 +1647,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ts-rs",
+ "unicode-normalization",
  "uuid",
 ]
 

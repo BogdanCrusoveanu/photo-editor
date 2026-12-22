@@ -63,7 +63,7 @@ Status: `todo` · `doing` · `blocked` · `done`. Size: S = small, M = medium, L
 
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
-| [020](stories/020-asset-upload.md) | Upload, store and serve photos | 010 | L | todo |
+| [020](stories/020-asset-upload.md) | Upload, store and serve photos | 010 | L | done |
 | [021](stories/021-asset-library-api.md) | List, search, rename and delete photos | 020, 030 | S | todo |
 | [022](stories/022-image-intake.md) | Paste, drop and pick photos | 011, 020 | M | todo |
 

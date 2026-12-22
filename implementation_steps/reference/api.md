@@ -79,6 +79,10 @@ Photos (`kind: upload`) and PNGs made in the app (`kind: cutout`, shown to users
 | `GET /api/assets/{id}/file` and `/thumb` | image bytes, `Cache-Control: private, max-age=31536000, immutable` |
 | `DELETE /api/assets/{id}` | 204, or 409 `ASSET_IN_USE` |
 
+On upload a `name` over 120 characters is cut, not refused. Without a usable one the file name is used, then "Photo".
+
+A `sourceAssetId` that is not one of the user's assets answers 422 `VALIDATION_FAILED` with that field.
+
 ## Cutout
 
 `POST /api/cutout/mask` with a JPEG, PNG or WebP as body → 200 `image/png`, 8-bit grey, same width and height as the image
