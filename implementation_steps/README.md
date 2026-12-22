@@ -43,7 +43,7 @@ Status: `todo` · `doing` · `blocked` · `done`. Size: S = small, M = medium, L
 
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
-| [001](stories/001-toolchain.md) | Install the toolchain (needs a person) | none | S | todo |
+| [001](stories/001-toolchain.md) | Install the toolchain (needs a person) | none | S | done |
 | [002](stories/002-backend-skeleton.md) | Backend skeleton | 001 | M | todo |
 | [003](stories/003-frontend-skeleton.md) | Frontend skeleton | none | M | todo |
 | [004](stories/004-database.md) | Database and migrations | 002 | M | todo |

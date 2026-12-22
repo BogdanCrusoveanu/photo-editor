@@ -25,6 +25,11 @@ On Linux or macOS: rustup from rustup.rs and a C compiler (`build-essential` or 
 
 ## Done when
 
-- [ ] `rustc --version` prints 1.94 or newer
-- [ ] In an empty temporary folder, `cargo init` and `cargo run` print "Hello, world!"
-- [ ] `cargo sqlx --version` prints 0.9.1
+- [x] `rustc --version` prints 1.94 or newer
+- [x] In an empty temporary folder, `cargo init` and `cargo run` print "Hello, world!"
+- [x] `cargo sqlx --version` prints 0.9.1
+
+## Notes
+
+Done on 2026-12-22 with rustc 1.100.1. The C++ workload is in Visual Studio 2026 Insiders: the installer refuses to
+modify the 2022 Preview install ("no longer supported").
