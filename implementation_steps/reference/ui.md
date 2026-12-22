@@ -52,7 +52,7 @@ All text pairs below pass WCAG AA (4.5:1). `border-strong` passes 3:1 for contro
 
 ## Components
 
-In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the shortcut), `NumberField`, `Slider`, `ColorField`, `Select`,
+In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the shortcut), `NumberField`, `Slider`, `ColorField`, `Select`, `TextField` (with its error, and a show button for passwords),
 `Tabs`, `Dialog`, `ConfirmDialog`, `Menu`, `Tooltip`, `Toast`, `Spinner`, `EmptyState`. Use bits-ui for behaviour,
 lucide for icons.
 

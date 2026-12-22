@@ -22,7 +22,13 @@ A visitor can sign up, sign in and sign out, and private pages send them to sign
 
 ## Done when
 
-- [ ] Sign up, sign out, sign in and reload all work in the browser
-- [ ] Opening `/account` signed out returns there after signing in; `/login?next=//evil.com` goes to the dashboard
-- [ ] Wrong password shows one clear message and keeps the email
-- [ ] Unit tests cover error parsing and the `next` check
+- [x] Sign up, sign out, sign in and reload all work in the browser
+- [x] Opening `/account` signed out returns there after signing in; `/login?next=//evil.com` goes to the dashboard
+- [x] Wrong password shows one clear message and keeps the email
+- [x] Unit tests cover error parsing and the `next` check
+
+## Notes
+
+- Dashboard, `/png` and `/account` are placeholder pages for later stories.
+- Added `lib/ui/TextField.svelte`, `lib/next.ts` and `lib/form-errors.ts`.
+- The sign-in dialog keeps the email fixed, so another account cannot take over the open page.
