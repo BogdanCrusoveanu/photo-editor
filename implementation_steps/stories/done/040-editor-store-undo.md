@@ -17,7 +17,12 @@ One place holds the open design, and every change to it can be undone and redone
 
 ## Done when
 
-- [ ] Tests: 3 edits, 3 undos, 3 redos give the exact same document objects (`===`)
-- [ ] Tests: 100 previews between `begin` and `end` make one entry; `cancel` makes none and restores the document
-- [ ] Tests: an edit after undo clears redo; entry 201 drops the oldest; coalescing works inside 600 ms and not after
-- [ ] A property test runs 500 random edits, undoes all of them and gets the first document back
+- [x] Tests: 3 edits, 3 undos, 3 redos give the exact same document objects (`===`)
+- [x] Tests: 100 previews between `begin` and `end` make one entry; `cancel` makes none and restores the document
+- [x] Tests: an edit after undo clears redo; entry 201 drops the oldest; coalescing works inside 600 ms and not after
+- [x] A property test runs 500 random edits, undoes all of them and gets the first document back
+
+## Notes
+
+- `EditorStore` takes `{ limit, now }`: the 500-edit test raises the limit, since 200 entries cannot reach the first document.
+- `begin` has an optional label, for a change that something else ends before `end` is called.

@@ -12,7 +12,7 @@ mode = $state.raw<{ kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { k
 view = $state.raw({ zoom: 1, x: 0, y: 0 });   // not part of undo
 
 commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
-begin(): void;  preview(edit): void;  end(label): void;  cancel(): void
+begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void
 undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoLabel
 ```
 
@@ -21,6 +21,7 @@ undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoL
 - `history.ts` is plain TypeScript: a `past` and a `future` list of `{ doc, selection, label }`, 200 entries at most.
 - One user action is one entry. A drag, a slider move or a colour pick uses `begin`, many `preview` calls (each edit starts
   from the document at `begin`), then `end`. Escape calls `cancel`.
+- `begin`, `commit`, `undo` and `redo` first end a change that is still open, under the label given to `begin`.
 - An edit that returns the same document adds no entry. A new edit clears `future`.
 - `coalesce`: calls with the same key within 600 ms share one entry (arrow-key nudges, typing in a number field).
 - Undo restores document and selection. It never changes zoom, tool or saved state on the server.

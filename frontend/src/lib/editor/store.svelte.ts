@@ -1,0 +1,125 @@
+// The open design and everything about editing it, see `editor-engine.md § State`.
+
+import { createContext } from 'svelte';
+import type { DesignDoc } from '#lib/doc/types.ts';
+import { History, type HistoryOptions, type Snapshot } from './history.ts';
+
+export type Tool = 'select' | 'hand' | 'text' | 'shape';
+export type Mode =
+  { kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { kind: 'editText'; id: string };
+export type Edit = (doc: DesignDoc) => DesignDoc;
+
+export class EditorStore {
+  /** Raw: documents are immutable, and deep proxies would be slow. Change it only through edits. */
+  doc = $state.raw() as DesignDoc;
+  selection = $state.raw<readonly string[]>([]);
+  tool = $state<Tool>('select');
+  mode = $state.raw<Mode>({ kind: 'normal' });
+  /** Not part of undo. */
+  view = $state.raw({ zoom: 1, x: 0, y: 0 });
+
+  private readonly history: History;
+  /** What the history offers, copied here because `History` itself is not reactive. */
+  private steps = $state.raw<{ undo?: string; redo?: string }>({});
+  /** The state at `begin`, while a change is open. */
+  private pending: (Snapshot & { label: string }) | null = null;
+
+  constructor(doc: DesignDoc, options?: HistoryOptions) {
+    this.doc = doc;
+    this.history = new History(options);
+  }
+
+  get canUndo() {
+    return this.steps.undo !== undefined;
+  }
+
+  get canRedo() {
+    return this.steps.redo !== undefined;
+  }
+
+  get undoLabel() {
+    return this.steps.undo;
+  }
+
+  get redoLabel() {
+    return this.steps.redo;
+  }
+
+  /** One edit as one undo step. An edit that returns the same document adds none. */
+  commit(label: string, edit: Edit, opts: { coalesce?: string } = {}) {
+    this.finish();
+    const { doc, selection } = this;
+    const next = edit(doc);
+    if (next === doc) return;
+    this.history.push({ doc, selection, label }, opts.coalesce);
+    this.show(next, selection);
+    this.publish();
+  }
+
+  /**
+   * Opens a change that is made of many previews, such as a drag. A change that is still open is
+   * ended first, under the label it was begun with.
+   */
+  begin(label = 'Change') {
+    this.finish();
+    this.pending = { doc: this.doc, selection: this.selection, label };
+  }
+
+  /** Each preview starts from the document at `begin`. Without an open change it does nothing. */
+  preview(edit: Edit) {
+    if (this.pending) this.show(edit(this.pending.doc), this.selection);
+  }
+
+  end(label: string) {
+    const before = this.pending;
+    if (!before) return;
+    this.pending = null;
+    if (this.doc === before.doc) return;
+    this.history.push({ ...before, label });
+    this.publish();
+  }
+
+  cancel() {
+    const before = this.pending;
+    if (!before) return;
+    this.pending = null;
+    this.show(before.doc, before.selection);
+  }
+
+  undo() {
+    this.finish();
+    this.restore(this.history.undo(this));
+  }
+
+  redo() {
+    this.finish();
+    this.restore(this.history.redo(this));
+  }
+
+  /** Ends a change that is still open, so that nothing else gets mixed into it. */
+  private finish() {
+    if (this.pending) this.end(this.pending.label);
+  }
+
+  private restore(snapshot: Snapshot | undefined) {
+    if (!snapshot) return;
+    this.show(snapshot.doc, snapshot.selection);
+    this.publish();
+  }
+
+  /** Shows a document, and drops whatever points to an item that it does not have. */
+  private show(doc: DesignDoc, selection: readonly string[]) {
+    const has = (id: string) => doc.items.some((item) => item.id === id);
+    const kept = selection.filter(has);
+    this.doc = doc;
+    this.selection = kept.length === selection.length ? selection : kept;
+    if (this.mode.kind !== 'normal' && !has(this.mode.id)) this.mode = { kind: 'normal' };
+  }
+
+  private publish() {
+    this.steps = { undo: this.history.undoLabel, redo: this.history.redoLabel };
+  }
+}
+
+/** One store for each open design, shared with the editor's components. */
+export const [getEditor, setEditor] = createContext<EditorStore>();
