@@ -1,0 +1,29 @@
+# 070 · Export as PNG, JPEG or WebP
+
+**Needs:** 050 · **Read:** `editor-engine.md § Export`; `document-model.md § Types`
+**Files:** `frontend/src/lib/editor/export/`, `frontend/src/lib/editor/ExportDialog.svelte`
+
+## Goal
+
+Users download exactly what they see, in the size they need. A circle design becomes a round PNG with transparent corners.
+
+## Build
+
+- `renderDoc(doc, scale)` as in the reference. Release the stage and its canvases afterwards.
+- Dialog: format (PNG by default), size as 1×, 2×, 3× or an exact width, resulting pixels, quality for JPEG and WebP, file
+  name from the design name with forbidden characters removed.
+- PNG and WebP stay transparent outside the shape and where the background is transparent. JPEG needs a background: use
+  white and say so.
+- Write the design's DPI into PNG files (`pHYs` chunk after `IHDR`: pixels per metre = dpi / 0.0254, rounded, with CRC-32),
+  so prints get the right size.
+- "Copy image" puts a PNG on the clipboard.
+- Largest export: 8192 px per side. Browsers, above all iOS Safari, may allow less and then return an empty canvas:
+  check for `null` blobs and for a fully blank result, and offer a smaller size.
+- If a photo fails to load, stop and name it. Never export with a hole.
+
+## Done when
+
+- [ ] Test: a circle design exports with alpha 0 in all four corners and alpha 255 in the centre
+- [ ] Test: exported pixels match the requested size at 1×, 2× and 750 px width, for odd sizes too
+- [ ] The DPI chunk is valid (read back in a test), and image viewers open the file
+- [ ] Handles, guides, checkerboard and hidden items are never in the file

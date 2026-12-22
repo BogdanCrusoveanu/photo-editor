@@ -1,0 +1,70 @@
+# --- Rust (backend/) ---
+target/
+**/*.rs.bk
+*.pdb
+rustc-ice-*.txt
+**/mutants.out*/
+
+# --- Svelte / Node (frontend/) ---
+node_modules/
+.svelte-kit/
+build/
+dist/
+.vite/
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+*.tsbuildinfo
+.eslintcache
+.npm/
+
+# --- Tests and coverage ---
+coverage/
+*.lcov
+*.profraw
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# --- App data: database, uploads, AI model ---
+/data/
+/backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.onnx
+
+# --- Secrets and local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Logs and temp files ---
+logs/
+*.log
+*.tmp
+
+# --- Editors and OS ---
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Local agent settings ---
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Keep these in git (do NOT ignore them):
+#   backend/Cargo.lock, frontend/package-lock.json  reproducible builds
+#   backend/.sqlx/                                   lets sqlx compile without a database
+#   frontend/src/lib/api/generated/                  TypeScript types generated from Rust

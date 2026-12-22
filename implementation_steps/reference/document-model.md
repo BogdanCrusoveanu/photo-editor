@@ -1,0 +1,131 @@
+# Document model
+
+A design is one JSON document. TypeScript owns its shape (`frontend/src/lib/doc/`). The server checks only size, version,
+dimensions and that every `assetId` belongs to the user.
+
+## Types
+
+```ts
+export const DOC_VERSION = 1;
+
+export type ShapeSpec =
+  | { kind: 'rect'; radius: number }                  // 0..1, share of half the shorter side
+  | { kind: 'ellipse' }
+  | { kind: 'polygon'; sides: number }                // 3..12
+  | { kind: 'star'; points: number; inner: number }   // 3..12, 0.1..0.9
+  | { kind: 'heart' };
+
+export type Fill =
+  | { kind: 'none' }                                  // transparent
+  | { kind: 'solid'; color: string }                  // '#rrggbb' or '#rrggbbaa'
+  | { kind: 'linear'; angle: number; from: string; to: string };
+
+export type Stroke = { width: number; color: string };            // drawn inside the edge
+export type Shadow = { x: number; y: number; blur: number; color: string };
+export type Lock = 'none' | 'position' | 'all';
+
+interface ItemBase {
+  id: string; name: string;
+  x: number; y: number;                               // CENTRE of the item, in design pixels
+  w: number; h: number;                               // size before rotation, at least 4
+  rotation: number;                                   // degrees clockwise, -180 < r <= 180
+  opacity: number;                                    // 0..1
+  visible: boolean; lock: Lock; flipX: boolean; flipY: boolean;
+  groupId: string | null;
+}
+
+export interface PhotoItem extends ItemBase {
+  kind: 'photo';
+  shape: ShapeSpec;
+  content: { assetId: string; fit: 'cover' | 'contain'; zoom: number; panX: number; panY: number } | null; // null = empty frame
+  adjust: { brightness: number; contrast: number; saturation: number; warmth: number };   // each -100..100
+  stroke: Stroke | null; shadow: Shadow | null;
+  cell: string | null;                                // collage cell id
+}
+
+export interface ShapeItem extends ItemBase { kind: 'shape'; shape: ShapeSpec; fill: Fill; stroke: Stroke | null; shadow: Shadow | null }
+
+export interface TextItem extends ItemBase {
+  kind: 'text'; text: string;
+  font: { source: 'builtin' | 'own'; family: string };  // by name, so adding a deleted font again repairs the design
+  size: number;                                       // pixels, 4..2000
+  weight: number;                                     // thickness, 100..900
+  italic: boolean; align: 'left' | 'center' | 'right'; lineHeight: number;
+  color: string;
+  stroke: Stroke | null;                              // outline around the letters, drawn behind them
+  shadow: Shadow | null;
+}
+
+export type Item = PhotoItem | ShapeItem | TextItem;
+
+export interface DesignDoc {
+  version: 1;
+  width: number; height: number;                      // design pixels, 16..8000
+  dpi: number;                                        // only for cm, mm, inch and export metadata
+  shape: ShapeSpec;                                   // everything is clipped to it
+  lockRatio: boolean;                                 // true for square and circle
+  background: Fill;
+  collage: { layoutId: string; gap: number; padding: number } | null;
+  items: Item[];                                      // index 0 is at the back
+}
+```
+
+A circle is `ellipse` with `w === h`, a square is `rect` with `w === h`. Both use `lockRatio: true`.
+
+## Rules
+
+- Documents are immutable. An edit returns a new document and reuses every item it did not touch.
+- Edits are pure functions in `lib/doc/ops.ts`: `(doc, ...args) => doc`. If nothing changed, return the same object.
+- Ids come from `crypto.randomUUID()`.
+- `parseDoc(unknown)` validates with zod and upgrades old versions step by step (`migrations[from]`).
+  A version newer than `DOC_VERSION` is an error with a clear message.
+
+## Shape path
+
+`tracePath(ctx, shape, w, h)` draws into the box from (0, 0) to (w, h). Every shape touches all four sides of the box.
+
+- Rect: corner radius in pixels is `radius * min(w, h) / 2`. So `radius: 1` on a square is a circle.
+- Polygon and star: place points on a unit circle starting at the top, then stretch their bounding box to the full box.
+- Heart, in a unit box: start (.5,.25), curves `(.5,.1 .35,0 .25,0)`, `(.1,0 0,.12 0,.3)`, `(0,.6 .35,.8 .5,1)`, then the
+  mirror image back to the start.
+
+`pointInShape(shape, w, h, px, py)` gives the same answer without a canvas. Use it in tests.
+
+## Placing a photo in its frame
+
+```ts
+const scale = (fit === 'cover' ? Math.max : Math.min)(frameW / imgW, frameH / imgH) * zoom;   // zoom 1..10
+const w = imgW * scale, h = imgH * scale;
+const x = (frameW - w) / 2 + panX * Math.abs(w - frameW) / 2;    // pan -1..1
+const y = (frameH - h) / 2 + panY * Math.abs(h - frameH) / 2;
+```
+
+With `cover` a frame can never show a gap, and pan keeps its meaning when the frame is resized.
+
+Frame 200 × 200, image 400 × 200:
+
+| fit | zoom | panX | panY | w | h | x | y |
+|---|---|---|---|---|---|---|---|
+| cover | 1 | 0 | 0 | 400 | 200 | -100 | 0 |
+| cover | 1 | 1 | 0 | 400 | 200 | 0 | 0 |
+| cover | 2 | 0 | -1 | 800 | 400 | -300 | -200 |
+| contain | 1 | 0 | 0 | 200 | 100 | 0 | 50 |
+
+## Lock rules
+
+| Action | `none` | `position` | `all` |
+|---|---|---|---|
+| Select on the canvas | yes | yes | no, only in the layers panel |
+| Move, resize, rotate, align, nudge | yes | no | no |
+| Change photo, fit, colour, text, opacity | yes | yes | no |
+| Reorder, rename, hide | yes | yes | yes |
+| Delete, cut | yes | no | no |
+| Unlock | – | yes | yes |
+
+Check locks in `ops.ts`, not in the interface, so no route around them exists.
+When a selection mixes locked and unlocked items, the action applies to the unlocked ones.
+
+## Groups
+
+`groupId` is flat: no groups inside groups. Clicking one member selects all; double-click selects one member.
+Members are kept next to each other in `items`. A group with one member left is dissolved.

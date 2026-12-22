@@ -1,0 +1,63 @@
+# Interface
+
+## Principles
+
+- A new user can paste a photo and download a result without reading help.
+- Every shortcut and gesture also has a visible button.
+- Show only controls that apply to the current selection.
+- Never ask "are you sure?" for something undo can bring back. Do ask before deleting a design, photo or account.
+- Keep the interface neutral, so colour comes from the user's photos.
+
+## Editor layout
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ ‹ Designs   Name · Saved      ↶ ↷      − 100% +  Fit        [ Export ] │  top bar, 52 px
+├────┬───────────────┬─────────────────────────────────────┬─────────────┤
+│ Ph │ panel of the  │                                     │ Properties  │
+│ La │ chosen tool:  │              canvas                 │ of the      │
+│ Co │ photos,       │      (grey area, design centred)    │ selection,  │
+│ Sh │ layouts,      │                                     │ or of the   │
+│ Tx │ layers ...    │     [ floating selection bar ]      │ design      │
+└────┴───────────────┴─────────────────────────────────────┴─────────────┘
+  56 px    260 px                                              280 px
+```
+
+- Left strip, icon with label: Photos, Layers, Collage, Shapes, Text.
+- The floating bar sits above the selection with the most used actions: Fit, Remove background, Lock, Duplicate, Delete.
+- Under 900 px wide: strip at the bottom, panels open as sheets from the bottom, one at a time.
+
+## Tokens
+
+CSS variables in `lib/ui/tokens.css`, exposed to Tailwind with `@theme inline`. Follow the system theme, with a manual switch.
+All text pairs below pass WCAG AA (4.5:1). `border-strong` passes 3:1 for control outlines.
+
+| Token | Light | Dark |
+|---|---|---|
+| `bg` (area behind the design) | `#ECEEF1` | `#16181B` |
+| `panel` | `#FFFFFF` | `#1F2226` |
+| `text` | `#1C1F23` | `#ECEEF0` |
+| `muted` | `#5B626B` | `#A3ABB5` |
+| `border` | `#D9DDE2` | `#33383E` |
+| `border-strong` | `#868E98` | `#6F7883` |
+| `accent` / `on-accent` | `#0B63CE` / `#FFFFFF` | `#6CB0FF` / `#0B1A2B` |
+| `danger` | `#C0291F` | `#FF8A80` |
+| `guide` (snap lines) | `#E5007D` | `#FF5CB0` |
+
+- Font: the system UI stack. Sizes 12, 13, 14, 16, 20, 28. Use tabular numbers in number fields.
+- Spacing in steps of 4 px. Corner radius 6 px for controls, 10 px for panels and dialogs.
+- Controls are 32 px high, and 44 px when the pointer is coarse (touch).
+- Transparent areas show an 8 px checkerboard.
+- Animations up to 150 ms, off when the user prefers reduced motion.
+
+## Components
+
+In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the shortcut), `NumberField`, `Slider`, `ColorField`, `Select`,
+`Tabs`, `Dialog`, `ConfirmDialog`, `Menu`, `Tooltip`, `Toast`, `Spinner`, `EmptyState`. Use bits-ui for behaviour,
+lucide for icons.
+
+## Wording
+
+- Buttons say what happens: "Remove background", "Download PNG". A finished action uses the same verb: "Background removed".
+- Errors say what went wrong and what to do: "This photo is larger than 25 MB. Choose a smaller one."
+- Say "photo", "PNG", "design", "shape", "layer", and for text "thickness", not "weight". Do not show "asset", "node", "document" or "mask".

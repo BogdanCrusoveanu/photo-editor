@@ -1,0 +1,65 @@
+# Editor engine
+
+## State
+
+`lib/editor/store.svelte.ts` exports `class EditorStore`, one per open design, shared through Svelte context.
+
+```ts
+doc = $state.raw<DesignDoc>(...);             // raw: documents are immutable, deep proxies would be slow
+selection = $state.raw<readonly string[]>([]);
+tool = $state<'select' | 'hand' | 'text' | 'shape'>('select');
+mode = $state.raw<{ kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { kind: 'editText'; id: string }>({ kind: 'normal' });
+view = $state.raw({ zoom: 1, x: 0, y: 0 });   // not part of undo
+
+commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
+begin(): void;  preview(edit): void;  end(label): void;  cancel(): void
+undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoLabel
+```
+
+## Undo
+
+- `history.ts` is plain TypeScript: a `past` and a `future` list of `{ doc, selection, label }`, 200 entries at most.
+- One user action is one entry. A drag, a slider move or a colour pick uses `begin`, many `preview` calls (each edit starts
+  from the document at `begin`), then `end`. Escape calls `cancel`.
+- An edit that returns the same document adds no entry. A new edit clears `future`.
+- `coalesce`: calls with the same key within 600 ms share one entry (arrow-key nudges, typing in a number field).
+- Undo restores document and selection. It never changes zoom, tool or saved state on the server.
+- Uploads are not undone, only their use in the design.
+
+## Canvas
+
+Konva stage filling the work area, with three layers:
+
+1. `content`: one group whose `clipFunc` is the design shape. It holds the background and all items.
+2. `outline`: design edge and the grey area around it.
+3. `overlay`: selection handles, guides, marquee. Never exported.
+
+Zoom and pan are the stage's scale and position. Zoom range 5% to 1600%.
+
+## Rendering items
+
+- Each item is one `Konva.Shape` with `x, y` at the centre, `offsetX = w / 2`, `offsetY = h / 2` and `rotation`.
+- Its `sceneFunc` calls `drawItem(ctx, item, images)`, a plain function on a 2D context. Its `hitFunc` traces the shape path.
+- `syncItems(previousDoc, nextDoc)` compares items by reference and updates only the changed ones, then the order.
+- During a drag Konva moves the node itself. The document changes once, at the end. Other panels read live values from
+  `store.live`.
+- After a transform, turn scale into size: `w = node.width() * node.scaleX()`, then set the scale back to 1.
+- If an item has a shadow, draw the item to an offscreen canvas first, then draw that once with the shadow. Shadows then
+  follow transparent PNG edges. Canvas ignores zoom for shadow blur and offset, so multiply both by the current scale.
+- Do not use `ctx.filter`: Safari support is not reliable. Adjust pixels instead (story 061).
+
+## Images
+
+`ImageCache.get(assetId)` returns a loaded `HTMLImageElement` or `null`, starts loading if needed, and asks for a redraw
+when ready. While loading, draw a light grey frame. If loading fails, draw the frame with a broken-image icon and "Retry".
+Browsers apply EXIF orientation when drawing, which matches the width and height the server stores.
+
+## Export
+
+`renderDoc(doc, scale)` builds a detached Konva stage with the same `drawItem`, waits for all images and fonts, and
+returns a canvas. Screen, export and thumbnails share this path, so never draw an item anywhere else.
+
+## Adding a feature
+
+1. Pure edit in `lib/doc/ops.ts` with tests. 2. Command in `lib/editor/commands.ts` (label, `isEnabled`, `run`).
+3. Buttons, menus and shortcuts all call the command, never the edit directly.
