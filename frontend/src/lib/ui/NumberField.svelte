@@ -11,6 +11,8 @@
     step?: number;
     precision?: number;
     disabled?: boolean;
+    /** Shown under the field, and read with it. */
+    error?: string;
   };
 
   let {
@@ -22,6 +24,7 @@
     step = 1,
     precision = 2,
     disabled = false,
+    error = '',
     onpreview,
     oncommit,
     oncancel
@@ -66,6 +69,8 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Enter') {
+      // Text that is no number must not submit a surrounding form with the old value.
+      if (draft !== null && parseNumber(draft, unit) === null) event.preventDefault();
       commit();
     } else if (event.key === 'Escape' && (draft !== null || gesture.active)) {
       // Keeps a surrounding dialog or popover open.
@@ -147,6 +152,8 @@
     aria-valuemin={min}
     aria-valuemax={max}
     aria-valuetext={format(value)}
+    aria-invalid={error ? true : undefined}
+    aria-describedby={error ? `${id}-error` : undefined}
     value={draft ?? format(value)}
     oninput={(event) => type(event.currentTarget.value)}
     onfocus={(event) => event.currentTarget.select()}
@@ -154,4 +161,8 @@
     onkeydown={keydown}
     onkeyup={keyup}
   />
+  <!-- Always there, so that a new message is read, after what is being typed. -->
+  <p id="{id}-error" class={error ? 'text-xs text-danger' : 'sr-only'} aria-live="polite">
+    {error}
+  </p>
 </div>

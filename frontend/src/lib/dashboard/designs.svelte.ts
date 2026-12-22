@@ -4,7 +4,7 @@ import { ApiError, del, get, patch, post } from '#lib/api/client.ts';
 import type { Design } from '#lib/api/generated/Design.ts';
 import type { DesignPage } from '#lib/api/generated/DesignPage.ts';
 import type { DesignSummary } from '#lib/api/generated/DesignSummary.ts';
-import { createDoc } from '#lib/doc/create.ts';
+import type { DesignDoc } from '#lib/doc/types.ts';
 
 /** The message of a failed call. Anything else is a bug and is thrown on. */
 export function failure(error: unknown): string {
@@ -12,8 +12,8 @@ export function failure(error: unknown): string {
   return error.message;
 }
 
-export function createDesign(): Promise<Design> {
-  return post<Design>('/api/designs', { name: 'Untitled design', doc: createDoc() });
+export function createDesign(doc: DesignDoc): Promise<Design> {
+  return post<Design>('/api/designs', { name: 'Untitled design', doc });
 }
 
 export class DesignList {

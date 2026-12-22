@@ -21,7 +21,13 @@ Users start a design by choosing a shape and its exact size.
 
 ## Done when
 
-- [ ] 5 cm circle at 300 DPI creates a 591 × 591 px design with `ellipse` and `lockRatio: true`
-- [ ] Switching between Circle and Oval keeps the width and changes only what must change
-- [ ] Sizes outside 16 to 8000 px show the limit next to the field and block "Create design"
-- [ ] Unit conversion and presets have tests
+- [x] 5 cm circle at 300 DPI creates a 591 × 591 px design with `ellipse` and `lockRatio: true`
+- [x] Switching between Circle and Oval keeps the width and changes only what must change
+- [x] Sizes outside 16 to 8000 px show the limit next to the field and block "Create design"
+- [x] Unit conversion and presets have tests
+
+## Notes
+
+- Also touched: the dashboard (opens the dialog, `createDesign` takes the document), `ShapeDrawing` (fill) and
+  `NumberField` (an `error` text).
+- A4, photo and sticker presets switch to mm or cm at 300 DPI; the pixels are the ones listed.

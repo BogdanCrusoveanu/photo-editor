@@ -2,21 +2,22 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { onMount, tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { DesignSummary } from '#lib/api/generated/DesignSummary.ts';
+  import NewDesignForm from '#lib/newdesign/NewDesignForm.svelte';
   import Button from '#lib/ui/Button.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+  import Dialog from '#lib/ui/Dialog.svelte';
   import EmptyState from '#lib/ui/EmptyState.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
   import DesignCard from './DesignCard.svelte';
-  import { createDesign, DesignList, failure } from './designs.svelte.ts';
+  import { DesignList, failure } from './designs.svelte.ts';
 
   const grid = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3';
 
   const list = new DesignList();
   let now = $state(Date.now());
-  let creating = $state(false);
+  let choosing = $state(false);
   let doomed = $state.raw<DesignSummary | null>(null);
   let confirming = $state(false);
   let root = $state<HTMLElement>();
@@ -45,18 +46,6 @@
     observer.observe(node);
     return () => observer.disconnect();
   };
-
-  async function create() {
-    creating = true;
-    try {
-      const { id } = await createDesign();
-      await goto(resolve('/(app)/design/[id]', { id }));
-    } catch (error) {
-      toasts.show(failure(error));
-    } finally {
-      creating = false;
-    }
-  }
 
   function focusDesign(id: string | undefined) {
     const link = id && root?.querySelector<HTMLElement>(`[data-design="${id}"]`);
@@ -92,7 +81,7 @@
 
 {#snippet actions()}
   <div class="flex flex-wrap justify-center gap-2">
-    <Button variant="primary" loading={creating} onclick={create} data-new>
+    <Button variant="primary" onclick={() => (choosing = true)} data-new>
       <Plus size={16} aria-hidden="true" />New design
     </Button>
     <a class="ui-button" href={resolve('png')}>PNG creator</a>
@@ -146,6 +135,10 @@
     {/if}
   {/if}
 </main>
+
+<Dialog bind:open={choosing} title="New design">
+  <NewDesignForm />
+</Dialog>
 
 <ConfirmDialog
   bind:open={confirming}
