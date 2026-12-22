@@ -1,9 +1,10 @@
+use std::error::Error;
 use std::net::SocketAddr;
 use std::process::ExitCode;
 
-use photo_editor::build_app;
 use photo_editor::config::Config;
 use photo_editor::state::AppState;
+use photo_editor::{build_app, db};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -29,17 +30,20 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve(config: Config) -> std::io::Result<()> {
+async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
+    let db = db::connect(&config.data_dir).await?;
     let listener = TcpListener::bind(config.bind).await?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    let app = build_app(AppState::new(config));
+    let app = build_app(AppState::new(config, db.clone()));
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(shutdown())
-    .await
+    .await?;
+    db.close().await;
+    Ok(())
 }
 
 async fn shutdown() {

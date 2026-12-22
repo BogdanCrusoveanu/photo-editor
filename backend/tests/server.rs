@@ -4,27 +4,29 @@ use axum::http::{Method, StatusCode, header};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_test::TestServer;
+use common::TestApp;
 use photo_editor::error::{ApiJson, ApiPath};
 use serde_json::{Value, json};
 
 #[tokio::test]
 async fn health() {
-    let (server, _dir) = common::server();
-    let response = server.get("/api/health").await;
+    let app = TestApp::new().await;
+    let response = app.server.get("/api/health").await;
     response.assert_status_ok();
     response.assert_json(&json!({ "status": "ok", "cutoutAvailable": false }));
 }
 
 #[tokio::test]
 async fn unknown_api_paths_give_a_json_404() {
-    let (server, _dir) = common::server();
+    let app = TestApp::new().await;
     let expected = json!({ "error": { "code": "NOT_FOUND", "message": "Not found." } });
     for path in ["/api", "/api/", "/api/nope", "/api/nope/deeper"] {
-        let response = server.get(path).expect_failure().await;
+        let response = app.server.get(path).expect_failure().await;
         response.assert_status(StatusCode::NOT_FOUND);
         response.assert_json(&expected);
     }
-    let response = server
+    let response = app
+        .server
         .method(Method::DELETE, "/api/health")
         .expect_failure()
         .await;
@@ -33,9 +35,9 @@ async fn unknown_api_paths_give_a_json_404() {
 
 #[tokio::test]
 async fn unknown_pages_get_the_app_shell() {
-    let (server, _dir) = common::server();
+    let app = TestApp::new().await;
     for path in ["/", "/design/123", "/apiary"] {
-        let response = server.get(path).await;
+        let response = app.server.get(path).await;
         response.assert_status(StatusCode::OK);
         response.assert_text(common::INDEX_HTML);
     }
@@ -43,8 +45,9 @@ async fn unknown_pages_get_the_app_shell() {
 
 #[tokio::test]
 async fn cross_site_posts_are_refused() {
-    let (server, _dir) = common::server();
-    let response = server
+    let app = TestApp::new().await;
+    let response = app
+        .server
         .post("/api/health")
         .add_header("sec-fetch-site", "cross-site")
         .add_header(header::ORIGIN, "https://elsewhere.example")
@@ -59,8 +62,9 @@ async fn cross_site_posts_are_refused() {
 
 #[tokio::test]
 async fn text_is_compressed() {
-    let (server, _dir) = common::server();
-    let response = server
+    let app = TestApp::new().await;
+    let response = app
+        .server
         .get("/")
         .add_header(header::ACCEPT_ENCODING, "gzip")
         .await;

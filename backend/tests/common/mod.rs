@@ -1,22 +1,53 @@
+// Every test file compiles its own copy of this module and uses only a part of it.
+#![allow(dead_code)]
+
 use std::fs;
+use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use axum_test::TestServer;
-use photo_editor::build_app;
 use photo_editor::config::Config;
 use photo_editor::state::AppState;
+use photo_editor::{build_app, db};
+use sqlx::SqlitePool;
 use tempfile::TempDir;
 
 pub const INDEX_HTML: &str = "<!doctype html><title>app shell</title><p>Photo editor app shell</p>";
 
-/// A server over an empty data folder and a static folder that holds only `200.html`.
-/// Keep the `TempDir` alive as long as the server is used.
-pub fn server() -> (TestServer, TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("200.html"), INDEX_HTML).unwrap();
+/// The app on a real port, over its own empty data folder and database.
+/// The static folder holds only `200.html`. The server keeps cookies between requests.
+pub struct TestApp {
+    pub server: TestServer,
+    pub db: SqlitePool,
+    pub data_dir: PathBuf,
+    _dir: TempDir,
+}
 
-    let mut config = Config::from_lookup(|_| Ok(None)).unwrap();
-    config.data_dir = dir.path().join("data");
-    config.static_dir = dir.path().to_path_buf();
+impl TestApp {
+    pub async fn new() -> Self {
+        // Windows cannot delete a database that is still open, and closing the pool cannot be
+        // left to `drop`. The folders are under `target/`, so `cargo clean` removes leftovers.
+        let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        fs::write(dir.path().join("200.html"), INDEX_HTML).unwrap();
 
-    (TestServer::new(build_app(AppState::new(config))), dir)
+        let mut config = Config::from_lookup(|_| Ok(None)).unwrap();
+        config.data_dir = dir.path().join("data");
+        config.static_dir = dir.path().to_path_buf();
+
+        let data_dir = config.data_dir.clone();
+        let db = db::connect(&data_dir).await.unwrap();
+        let app = build_app(AppState::new(config, db.clone()));
+        // Rate limits need the client address, which only a real connection has.
+        let server = TestServer::builder()
+            .http_transport()
+            .save_cookies()
+            .build(app.into_make_service_with_connect_info::<SocketAddr>());
+
+        Self {
+            server,
+            db,
+            data_dir,
+            _dir: dir,
+        }
+    }
 }

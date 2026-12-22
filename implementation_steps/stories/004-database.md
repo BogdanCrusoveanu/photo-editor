@@ -20,7 +20,13 @@ The server creates and upgrades its SQLite database at start, and tests get thei
 
 ## Done when
 
-- [ ] Starting twice in a row works; the second start changes nothing
-- [ ] Tests: foreign keys are enforced, `journal_mode` is `wal`, deleting a user removes their designs, assets and
+- [x] Starting twice in a row works; the second start changes nothing
+- [x] Tests: foreign keys are enforced, `journal_mode` is `wal`, deleting a user removes their designs, assets and
       `design_assets` rows in one statement
-- [ ] `cargo build` works without any database present
+- [x] `cargo build` works without any database present
+
+## Notes
+
+- Added `backend/build.rs`, so a new migration is compiled in, and `.gitattributes`, so checksums match on Windows.
+- `TestApp` replaced `common::server()`. Its folder is under `target/tmp`: Windows cannot delete an open database.
+- `db-prepare.mjs --check` also fails on unused `.sqlx` files, which sqlx itself only warns about.

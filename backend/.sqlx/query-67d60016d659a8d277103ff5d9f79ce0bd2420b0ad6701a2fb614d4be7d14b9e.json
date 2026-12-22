@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO users (id, email, display_name, password_hash, created_at, updated_at)\n         VALUES ($1, $2, 'Name', 'hash', $3, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "67d60016d659a8d277103ff5d9f79ce0bd2420b0ad6701a2fb614d4be7d14b9e"
+}
