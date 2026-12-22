@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, name, width, height, revision, has_thumbnail AS \"has_thumbnail: bool\",\n                  created_at, updated_at\n           FROM designs WHERE id = $1 AND user_id = $2",
+  "query": "SELECT id, name, width, height, coalesce(doc -> '$.shape', 'null') AS \"shape!: ShapeJson\",\n                  revision, has_thumbnail AS \"has_thumbnail: bool\", created_at, updated_at, doc\n           FROM designs WHERE id = $1 AND user_id = $2",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,14 @@
         }
       },
       {
-        "name": "revision",
+        "name": "shape!: ShapeJson",
         "ordinal": 4,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "revision",
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +66,7 @@
       },
       {
         "name": "has_thumbnail: bool",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -71,7 +77,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,12 +88,23 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "designs",
             "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "doc",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "designs",
+            "name": "doc"
           }
         }
       }
@@ -100,11 +117,13 @@
       false,
       false,
       false,
+      null,
+      false,
       false,
       false,
       false,
       false
     ]
   },
-  "hash": "39852567d15cbeb5b11baa421b7326f2fff9b6f58d37f491c1bdd6c75929bfcb"
+  "hash": "fa2f0946231af7c3ebd4e79f4b1ef1aecbc62ca83cf970413f9c88c234bf8a0e"
 }

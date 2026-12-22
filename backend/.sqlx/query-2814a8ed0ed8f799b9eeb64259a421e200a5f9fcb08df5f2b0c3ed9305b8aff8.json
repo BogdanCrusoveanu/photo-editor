@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, name, width, height, revision, has_thumbnail AS \"has_thumbnail: bool\",\n                  created_at, updated_at, doc\n           FROM designs WHERE id = $1 AND user_id = $2",
+  "query": "UPDATE designs SET name = $1, updated_at = $2 WHERE id = $3 AND user_id = $4\n           RETURNING id AS \"id!\", name AS \"name!\", width AS \"width!\", height AS \"height!\",\n                     coalesce(doc -> '$.shape', 'null') AS \"shape!: ShapeJson\",\n                     revision AS \"revision!\", has_thumbnail AS \"has_thumbnail!: bool\",\n                     created_at AS \"created_at!\", updated_at AS \"updated_at!\"",
   "describe": {
     "columns": [
       {
-        "name": "id",
+        "name": "id!",
         "ordinal": 0,
         "type_info": "Text",
         "origin": {
@@ -15,7 +15,7 @@
         }
       },
       {
-        "name": "name",
+        "name": "name!",
         "ordinal": 1,
         "type_info": "Text",
         "origin": {
@@ -26,7 +26,7 @@
         }
       },
       {
-        "name": "width",
+        "name": "width!",
         "ordinal": 2,
         "type_info": "Integer",
         "origin": {
@@ -37,7 +37,7 @@
         }
       },
       {
-        "name": "height",
+        "name": "height!",
         "ordinal": 3,
         "type_info": "Integer",
         "origin": {
@@ -48,8 +48,14 @@
         }
       },
       {
-        "name": "revision",
+        "name": "shape!: ShapeJson",
         "ordinal": 4,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "revision!",
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -59,8 +65,8 @@
         }
       },
       {
-        "name": "has_thumbnail: bool",
-        "ordinal": 5,
+        "name": "has_thumbnail!: bool",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -70,8 +76,8 @@
         }
       },
       {
-        "name": "created_at",
-        "ordinal": 6,
+        "name": "created_at!",
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -81,8 +87,8 @@
         }
       },
       {
-        "name": "updated_at",
-        "ordinal": 7,
+        "name": "updated_at!",
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -90,33 +96,22 @@
             "name": "updated_at"
           }
         }
-      },
-      {
-        "name": "doc",
-        "ordinal": 8,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "designs",
-            "name": "doc"
-          }
-        }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 4
     },
     "nullable": [
       false,
       false,
       false,
       false,
-      false,
+      null,
       false,
       false,
       false,
       false
     ]
   },
-  "hash": "1b10fcc9a570abfc41a6972e1e7cd6e3be21fb07891688a94a84f801a37a96fe"
+  "hash": "2814a8ed0ed8f799b9eeb64259a421e200a5f9fcb08df5f2b0c3ed9305b8aff8"
 }

@@ -23,7 +23,7 @@ const FIXED = new Set(['id', 'kind', 'lock', 'visible', 'name']);
 const TRANSFORM = new Set(['x', 'y', 'w', 'h', 'rotation']);
 
 export function addItems(doc: DesignDoc, items: readonly Item[], index = doc.items.length) {
-  if (items.length === 0) return doc;
+  if (items.length === 0 || Number.isNaN(index)) return doc;
   return { ...doc, items: doc.items.toSpliced(Math.max(0, index), 0, ...items) };
 }
 

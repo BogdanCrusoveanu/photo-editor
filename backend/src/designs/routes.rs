@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
@@ -27,6 +27,19 @@ const MAX_BODY_BYTES: usize = 2 * 1024 * 1024 + 64 * 1024;
 const MAX_THUMBNAIL_BYTES: usize = 1024 * 1024;
 const COPY_ENDING: &str = " copy";
 
+/// A part of a document as it comes from the database: JSON text, sent as the JSON itself.
+#[derive(Debug, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct ShapeJson(String);
+
+impl Serialize for ShapeJson {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde_json::from_str::<Value>(&self.0)
+            .map_err(serde::ser::Error::custom)?
+            .serialize(serializer)
+    }
+}
+
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -35,6 +48,9 @@ pub struct DesignSummary {
     pub name: String,
     pub width: i64,
     pub height: i64,
+    /// The `shape` of the document, to draw the design without loading it.
+    #[ts(type = "unknown")]
+    pub shape: ShapeJson,
     /// Raised by 1 each time the document is saved.
     pub revision: i64,
     pub has_thumbnail: bool,
@@ -109,8 +125,8 @@ async fn list(
     let fetch_limit = page.fetch_limit();
     let mut items = sqlx::query_as!(
         DesignSummary,
-        r#"SELECT id, name, width, height, revision, has_thumbnail AS "has_thumbnail: bool",
-                  created_at, updated_at
+        r#"SELECT id, name, width, height, coalesce(doc -> '$.shape', 'null') AS "shape!: ShapeJson",
+                  revision, has_thumbnail AS "has_thumbnail: bool", created_at, updated_at
            FROM designs
            WHERE user_id = $1 AND (updated_at, id) < ($2, $3)
            ORDER BY updated_at DESC, id DESC
@@ -163,6 +179,7 @@ async fn create(
         name: name.to_owned(),
         width: checked.width,
         height: checked.height,
+        shape: ShapeJson(body.doc["shape"].to_string()),
         revision: 1,
         has_thumbnail: false,
         created_at: now,
@@ -234,6 +251,7 @@ async fn rename(
         DesignSummary,
         r#"UPDATE designs SET name = $1, updated_at = $2 WHERE id = $3 AND user_id = $4
            RETURNING id AS "id!", name AS "name!", width AS "width!", height AS "height!",
+                     coalesce(doc -> '$.shape', 'null') AS "shape!: ShapeJson",
                      revision AS "revision!", has_thumbnail AS "has_thumbnail!: bool",
                      created_at AS "created_at!", updated_at AS "updated_at!""#,
         name,
@@ -489,8 +507,8 @@ async fn find_summary(
 ) -> Result<DesignSummary, ApiError> {
     sqlx::query_as!(
         DesignSummary,
-        r#"SELECT id, name, width, height, revision, has_thumbnail AS "has_thumbnail: bool",
-                  created_at, updated_at
+        r#"SELECT id, name, width, height, coalesce(doc -> '$.shape', 'null') AS "shape!: ShapeJson",
+                  revision, has_thumbnail AS "has_thumbnail: bool", created_at, updated_at
            FROM designs WHERE id = $1 AND user_id = $2"#,
         id,
         user_id,
@@ -504,8 +522,8 @@ async fn find_summary(
 /// The user's design with this id. One query, so that the document is of the revision given.
 async fn find(db: &mut SqliteConnection, user_id: &str, id: &str) -> Result<Design, ApiError> {
     let row = sqlx::query!(
-        r#"SELECT id, name, width, height, revision, has_thumbnail AS "has_thumbnail: bool",
-                  created_at, updated_at, doc
+        r#"SELECT id, name, width, height, coalesce(doc -> '$.shape', 'null') AS "shape!: ShapeJson",
+                  revision, has_thumbnail AS "has_thumbnail: bool", created_at, updated_at, doc
            FROM designs WHERE id = $1 AND user_id = $2"#,
         id,
         user_id,
@@ -519,6 +537,7 @@ async fn find(db: &mut SqliteConnection, user_id: &str, id: &str) -> Result<Desi
         name: row.name,
         width: row.width,
         height: row.height,
+        shape: row.shape,
         revision: row.revision,
         has_thumbnail: row.has_thumbnail,
         created_at: row.created_at,

@@ -10,7 +10,7 @@ const pan = z.number().min(-1).max(1);
 const length = z.number().min(0);
 const side = z.number().int().min(16).max(8000);
 
-const shape = z.discriminatedUnion('kind', [
+export const shapeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('rect'), radius: z.number().min(0).max(1) }),
   z.object({ kind: z.literal('ellipse') }),
   z.object({ kind: z.literal('polygon'), sides: count }),
@@ -46,7 +46,7 @@ const base = {
 const photo = z.object({
   ...base,
   kind: z.literal('photo'),
-  shape,
+  shape: shapeSchema,
   content: z
     .object({
       assetId: z.string().min(1),
@@ -59,10 +59,17 @@ const photo = z.object({
   adjust: z.object({ brightness: amount, contrast: amount, saturation: amount, warmth: amount }),
   stroke,
   shadow,
-  cell: z.string().nullable()
+  cell: z.string().min(1).nullable()
 });
 
-const shapeItem = z.object({ ...base, kind: z.literal('shape'), shape, fill, stroke, shadow });
+const shapeItem = z.object({
+  ...base,
+  kind: z.literal('shape'),
+  shape: shapeSchema,
+  fill,
+  stroke,
+  shadow
+});
 
 const text = z.object({
   ...base,
@@ -84,7 +91,7 @@ export const designSchema = z.object({
   width: side,
   height: side,
   dpi: z.number().positive(),
-  shape,
+  shape: shapeSchema,
   lockRatio: z.boolean(),
   background: fill,
   collage: z.object({ layoutId: z.string().min(1), gap: length, padding: length }).nullable(),
@@ -119,7 +126,7 @@ function upgrade(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) return value;
   let doc: object = value;
   let version = (doc as { version?: unknown }).version;
-  if (typeof version === 'number' && version > DOC_VERSION) {
+  if (typeof version === 'number' && Number.isInteger(version) && version > DOC_VERSION) {
     throw new DocError('version', 'This design was made with a newer version of the app.');
   }
   while (typeof version === 'number' && version < DOC_VERSION) {

@@ -9,6 +9,7 @@ Opening a design shows the full editor frame with the design in the middle.
 
 ## Build
 
+- Delete the placeholder page `frontend/src/routes/(app)/design/[id]/`.
 - Load the design, run `parseDoc`, create the `EditorStore`, put it in context.
 - Top bar: back, name (click to rename), place for the save state, undo and redo with the action in the tooltip ("Undo
   move"), zoom menu, Export button (disabled until story 070).

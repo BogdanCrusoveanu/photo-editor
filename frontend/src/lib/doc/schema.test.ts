@@ -61,6 +61,15 @@ describe('parseDoc', () => {
     expect(problem(doc).field).toBe('items.1.id');
   });
 
+  test.each([1.5, Infinity])('does not take version %s for a newer one', (version) => {
+    expect(problem({ ...createDoc(), version }).message).not.toMatch(/newer version/);
+  });
+
+  test('refuses an empty cell id', () => {
+    const doc = createDoc({ items: [createPhoto({ cell: '' })] });
+    expect(problem(doc).field).toBe('items.0.cell');
+  });
+
   test('says that a newer design needs a newer app', () => {
     expect(problem({ ...createDoc(), version: 2 }).message).toMatch(/newer version/);
   });

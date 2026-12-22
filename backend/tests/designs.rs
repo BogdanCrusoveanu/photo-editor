@@ -142,7 +142,11 @@ async fn a_design_lives_its_whole_life() {
     // A number that a fast float parser gets wrong.
     doc["items"][0]["x"] = json!(1.0 / 3.0 * 1000.7);
 
+    let shape = json!({ "kind": "star", "points": 5, "inner": 0.5 });
+    doc["shape"] = shape.clone();
+
     let design = create(&app, "  Poster ", &doc).await;
+    assert_eq!(design["shape"], shape);
     assert_eq!(design["name"], "Poster");
     assert_eq!(design["doc"], doc);
     assert_eq!(
@@ -156,6 +160,7 @@ async fn a_design_lives_its_whole_life() {
     let page = list(&app, "").await;
     assert_eq!(names(&page), ["Poster"]);
     assert!(page["items"][0].get("doc").is_none());
+    assert_eq!(page["items"][0]["shape"], shape);
 
     doc["width"] = json!(1000);
     let response = save(&app, &design, 1, &doc).await;
@@ -172,6 +177,7 @@ async fn a_design_lives_its_whole_life() {
         (&renamed["name"], &renamed["revision"]),
         (&json!("Flyer"), &json!(2))
     );
+    assert_eq!(renamed["shape"], shape);
     for name in ["", "  ", &"a".repeat(121)] {
         let response = rename(&app, &design, name).await;
         response.assert_status(StatusCode::UNPROCESSABLE_ENTITY);

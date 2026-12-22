@@ -6,6 +6,10 @@ export type Design = {
  */
 doc: unknown, id: string, name: string, width: number, height: number, 
 /**
+ * The `shape` of the document, to draw the design without loading it.
+ */
+shape: unknown, 
+/**
  * Raised by 1 each time the document is saved.
  */
 revision: number, hasThumbnail: boolean, createdAt: number, updatedAt: number, };

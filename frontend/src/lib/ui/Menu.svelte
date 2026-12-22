@@ -23,9 +23,11 @@
     /** Shown instead of the label, which then only names the button. */
     icon?: Snippet;
     disabled?: boolean;
+    /** Call `preventDefault` on the event to move the focus elsewhere than to the button. */
+    oncloseautofocus?: (event: Event) => void;
   };
 
-  let { label, items, icon, disabled = false }: Props = $props();
+  let { label, items, icon, disabled = false, oncloseautofocus }: Props = $props();
 </script>
 
 <DropdownMenu.Root>
@@ -37,7 +39,11 @@
     {#if icon}{@render icon()}{:else}{label}{/if}
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
-    <DropdownMenu.Content sideOffset={4} class="ui-popup min-w-48">
+    <DropdownMenu.Content
+      sideOffset={4}
+      class="ui-popup min-w-48"
+      onCloseAutoFocus={oncloseautofocus}
+    >
       {#each items as item, index (index)}
         {#if item === 'separator'}
           <DropdownMenu.Separator class="my-1 h-px bg-border" />

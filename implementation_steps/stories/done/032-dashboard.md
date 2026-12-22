@@ -18,6 +18,11 @@ After signing in, users see their designs and can open, rename, duplicate or del
 
 ## Done when
 
-- [ ] All actions work in the browser and survive a reload
-- [ ] Rename: Enter saves, Escape cancels, an empty name is refused
-- [ ] Works at 360 px width and with the keyboard alone
+- [x] All actions work in the browser and survive a reload
+- [x] Rename: Enter saves, Escape cancels, an empty name is refused
+- [x] Works at 360 px width and with the keyboard alone
+
+## Notes
+
+- `DesignSummary` got `shape` (backend and `api.md`), which the drawing on a card needs.
+- `routes/(app)/design/[id]/` is a placeholder, so that Open and "New design" lead somewhere until story 042.

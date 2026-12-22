@@ -123,6 +123,7 @@ describe('edits', () => {
 
   test.each<[string, (d: DesignDoc) => DesignDoc]>([
     ['adding nothing', (d) => addItems(d, [])],
+    ['adding at no index', (d) => addItems(d, [createShape()], NaN)],
     ['removing an unknown id', (d) => removeItems(d, ['z'])],
     ['updating to the same values', (d) => updateItems(d, ['a'], { opacity: 1 })],
     [

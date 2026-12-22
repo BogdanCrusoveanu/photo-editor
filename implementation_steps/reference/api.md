@@ -105,7 +105,8 @@ sent. White = keep. The image and the mask are never written to disk.
 
 ## Designs
 
-`DesignSummary = { id, name, width, height, revision, hasThumbnail, createdAt, updatedAt }`, `Design = DesignSummary & { doc }`
+`DesignSummary = { id, name, width, height, shape, revision, hasThumbnail, createdAt, updatedAt }`, `Design = DesignSummary & { doc }`;
+`shape` is the one of the document
 
 | Call | Result |
 |---|---|
