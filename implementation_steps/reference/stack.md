@@ -65,6 +65,9 @@ These packages changed recently. Follow this list over what you remember.
 - `resolve('/design/[id]', { id })` takes a route id with a leading `/`. A plain path has none: `resolve('login')`.
 - `goto` options are now `replace`, `reset: false` and `refreshAll`.
 
+**npm `overrides`**: `runed` (under bits-ui) still names SvelteKit 2 as an optional peer. The override in
+`frontend/package.json` points it at SvelteKit 3; without it npm also installs a vulnerable SvelteKit 2.
+
 **TypeScript** stays on 6.0.x: typescript-eslint 8 does not accept 6.1 or later, and SvelteKit 3 needs at least 6.0.
 
 **sqlx 0.9**

@@ -39,6 +39,11 @@ export default defineConfig({
 
 ## Done when
 
-- [ ] `npm ci`, `npm run build`, `npm run check`, `npm run lint` and `npm test` pass
-- [ ] `build/200.html` exists
-- [ ] Importing `konva` in a file outside `render/` makes `npm run lint` fail (try it, then remove it)
+- [x] `npm ci`, `npm run build`, `npm run check`, `npm run lint` and `npm test` pass
+- [x] `build/200.html` exists
+- [x] Importing `konva` in a file outside `render/` makes `npm run lint` fail (try it, then remove it)
+
+## Notes
+
+- `package.json` overrides the SvelteKit peer of `runed`; see `stack.md § Traps`.
+- Prettier uses `endOfLine: auto`, so checkouts with CRLF line endings pass `npm run lint`.
