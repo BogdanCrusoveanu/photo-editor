@@ -32,6 +32,19 @@ pub struct User {
     pub created_at: i64,
 }
 
+/// The answer of `me`: the user, and how full their storage is.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Me {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub user: User,
+    /// Bytes taken by the user's photos and fonts.
+    pub storage_used: i64,
+    pub storage_quota: u64,
+}
+
 // No `Debug` on the request bodies, so a password cannot end up in a log.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,20 +128,20 @@ async fn register(
     }
 
     let email = normalized(&body.email);
-    let display_name = body.display_name.trim().to_owned();
     let mut fields = BTreeMap::new();
     if !is_email(&email) {
         fields.insert("email".into(), "Enter a valid email address.".into());
     }
-    if !(10..=128).contains(&body.password.chars().count()) {
-        fields.insert("password".into(), "Use 10 to 128 characters.".into());
+    if let Err(message) = check_password(&body.password) {
+        fields.insert("password".into(), message.into());
     }
-    if !(1..=120).contains(&display_name.chars().count()) {
-        fields.insert("displayName".into(), "Use 1 to 120 characters.".into());
+    let display_name = check_display_name(&body.display_name);
+    if let Err(message) = display_name {
+        fields.insert("displayName".into(), message.into());
     }
-    if !fields.is_empty() {
+    let (true, Ok(display_name)) = (fields.is_empty(), display_name) else {
         return Err(ApiError::ValidationFailed(fields));
-    }
+    };
 
     let hash = password::hash(body.password).await?;
     let (id, now) = (db::new_id(), db::now_ms());
@@ -200,11 +213,42 @@ async fn logout(session: Session) -> Result<StatusCode, ApiError> {
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn me(AuthUser(user): AuthUser) -> Json<User> {
-    Json(user)
+async fn me(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Me>, ApiError> {
+    let storage_used = sqlx::query_scalar!(
+        r#"SELECT (SELECT COALESCE(SUM(byte_size), 0) FROM assets WHERE user_id = $1)
+                + (SELECT COALESCE(SUM(byte_size), 0) FROM fonts WHERE user_id = $1)
+           AS "used!: i64""#,
+        user.id,
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
+    Ok(Json(Me {
+        user,
+        storage_used,
+        storage_quota: state.config.user_quota_bytes(),
+    }))
 }
 
-fn normalized(email: &str) -> String {
+/// The name as it is stored, or what is wrong with it.
+pub(super) fn check_display_name(name: &str) -> Result<String, &'static str> {
+    let name = name.trim();
+    if (1..=120).contains(&name.chars().count()) {
+        Ok(name.to_owned())
+    } else {
+        Err("Use 1 to 120 characters.")
+    }
+}
+
+pub(super) fn check_password(password: &str) -> Result<(), &'static str> {
+    if (10..=128).contains(&password.chars().count()) {
+        Ok(())
+    } else {
+        Err("Use 10 to 128 characters.")
+    }
+}
+
+pub(super) fn normalized(email: &str) -> String {
     email.trim().to_lowercase()
 }
 

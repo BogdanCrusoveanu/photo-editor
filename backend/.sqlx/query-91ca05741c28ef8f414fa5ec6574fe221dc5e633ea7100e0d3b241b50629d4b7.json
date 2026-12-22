@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT COALESCE(SUM(byte_size), 0) FROM assets WHERE user_id = $1)\n                + (SELECT COALESCE(SUM(byte_size), 0) FROM fonts WHERE user_id = $1)\n           AS \"used!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "used!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "91ca05741c28ef8f414fa5ec6574fe221dc5e633ea7100e0d3b241b50629d4b7"
+}

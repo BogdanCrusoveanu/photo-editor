@@ -44,14 +44,15 @@ masks, 2 MB plus 64 KB for designs.
 
 ## Auth
 
-`User = { id, email, displayName, createdAt }`
+`User = { id, email, displayName, createdAt }`, `Me = User & { storageUsed, storageQuota }` in bytes; used counts photos
+and fonts
 
 | Call | Result |
 |---|---|
 | `POST /api/auth/register` `{ email, password, displayName }` | 201 `User`, signed in |
 | `POST /api/auth/login` `{ email, password }` | 200 `User` |
 | `POST /api/auth/logout` | 204 |
-| `GET /api/auth/me` | 200 `User` |
+| `GET /api/auth/me` | 200 `Me` |
 
 ## Account
 
@@ -60,6 +61,8 @@ masks, 2 MB plus 64 KB for designs.
 | `PATCH /api/account` `{ displayName }` | 200 `User` |
 | `POST /api/account/password` `{ currentPassword, newPassword }` | 204; other sessions end |
 | `POST /api/account/delete` `{ password }` | 204; removes rows and files |
+
+A wrong `currentPassword` or `password` answers 422 `VALIDATION_FAILED` with that field.
 
 ## Assets
 

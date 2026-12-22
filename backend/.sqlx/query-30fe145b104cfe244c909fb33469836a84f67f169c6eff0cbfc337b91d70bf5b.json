@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO fonts (id, user_id, family, weight_min, weight_max, italic, mime, byte_size,\n                            created_at)\n         VALUES ($1, $2, 'Family', 400, 400, 0, 'font/ttf', 200, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "30fe145b104cfe244c909fb33469836a84f67f169c6eff0cbfc337b91d70bf5b"
+}

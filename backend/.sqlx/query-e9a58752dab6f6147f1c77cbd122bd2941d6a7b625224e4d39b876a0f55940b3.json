@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users\n         SET password_hash = $1, session_epoch = session_epoch + 1, updated_at = $2\n         WHERE id = $3 AND password_hash = $4\n         RETURNING session_epoch",
+  "describe": {
+    "columns": [
+      {
+        "name": "session_epoch",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "session_epoch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e9a58752dab6f6147f1c77cbd122bd2941d6a7b625224e4d39b876a0f55940b3"
+}

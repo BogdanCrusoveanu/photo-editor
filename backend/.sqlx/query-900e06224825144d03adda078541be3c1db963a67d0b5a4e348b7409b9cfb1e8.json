@@ -1,0 +1,49 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT COUNT(*) FROM users) AS \"users!: i64\",\n                  (SELECT COUNT(*) FROM assets) AS \"assets!: i64\",\n                  (SELECT COUNT(*) FROM designs) AS \"designs!: i64\",\n                  (SELECT COUNT(*) FROM design_assets) AS \"uses!: i64\",\n                  (SELECT COUNT(*) FROM fonts) AS \"fonts!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "users!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "assets!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "designs!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "uses!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "fonts!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "900e06224825144d03adda078541be3c1db963a67d0b5a4e348b7409b9cfb1e8"
+}

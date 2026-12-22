@@ -54,7 +54,10 @@ async fn register_me_logout() {
 
     let current = me(&app).await;
     current.assert_status_ok();
-    current.assert_json(&user);
+    let mut expected = user.clone();
+    expected["storageUsed"] = json!(0);
+    expected["storageQuota"] = json!(2048_u64 * 1024 * 1024);
+    current.assert_json(&expected);
 
     let logout = app.server.post("/api/auth/logout").await;
     logout.assert_status(StatusCode::NO_CONTENT);

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT password_hash, session_epoch FROM users",
+  "describe": {
+    "columns": [
+      {
+        "name": "password_hash",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_hash"
+          }
+        }
+      },
+      {
+        "name": "session_epoch",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "session_epoch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "3b9391ec3d9c53e1d9ed01ef56914df0737d3134a6c5f39dc3a3cf355cce1ca8"
+}

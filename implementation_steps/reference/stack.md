@@ -47,7 +47,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ts-rs = "12"
 ttf-parser = "0.25"             # story 063; not part of the checked set
 unicode-normalization = "0.1"   # story 021; not part of the checked set
-uuid = { version = "1", features = ["v7"] }
+uuid = { version = "1", features = ["v4", "v7"] }   # v4: reset passwords
 
 [dev-dependencies]
 axum-test = "21"

@@ -26,6 +26,11 @@ pub struct ConfigError {
 }
 
 impl Config {
+    /// The storage one user may fill.
+    pub fn user_quota_bytes(&self) -> u64 {
+        self.user_quota_mb.saturating_mul(1024 * 1024)
+    }
+
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|name| match env::var(name) {
             Ok(value) => Ok(Some(value)),

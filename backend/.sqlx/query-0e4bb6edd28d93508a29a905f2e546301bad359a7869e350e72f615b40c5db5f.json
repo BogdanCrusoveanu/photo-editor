@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users\n         SET password_hash = $1, session_epoch = session_epoch + 1, updated_at = $2\n         WHERE email = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "0e4bb6edd28d93508a29a905f2e546301bad359a7869e350e72f615b40c5db5f"
+}

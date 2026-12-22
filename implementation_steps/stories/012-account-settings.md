@@ -19,6 +19,6 @@ Users can change their name and password or delete their account. The operator c
 
 ## Done when
 
-- [ ] Tests: after a password change another session gets 401 and the current one still works
-- [ ] Tests: deleting an account leaves no rows or files for that user, and another user's data is untouched
-- [ ] The command works on a stopped and on a running server
+- [x] Tests: after a password change another session gets 401 and the current one still works
+- [x] Tests: deleting an account leaves no rows or files for that user, and another user's data is untouched
+- [x] The command works on a stopped and on a running server

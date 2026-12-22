@@ -1,6 +1,6 @@
 // The signed-in user. Asked from the server once, then kept up to date by the calls below.
 
-import { ApiError, get, post } from './api/client.ts';
+import { ApiError, get, patch, post } from './api/client.ts';
 import type { User } from './api/generated/User.ts';
 
 /** `undefined` until the server has been asked. */
@@ -37,6 +37,16 @@ export const session = {
   },
   async logout() {
     await post('/api/auth/logout', undefined, { signIn: false });
+    user = null;
+  },
+  async rename(displayName: string) {
+    user = await patch<User>('/api/account', { displayName });
+  },
+  async changePassword(currentPassword: string, newPassword: string) {
+    await post('/api/account/password', { currentPassword, newPassword });
+  },
+  async deleteAccount(password: string) {
+    await post('/api/account/delete', { password });
     user = null;
   }
 };

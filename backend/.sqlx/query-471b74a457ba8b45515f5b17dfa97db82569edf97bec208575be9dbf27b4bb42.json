@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO designs (id, user_id, name, width, height, doc, schema_version, created_at,\n                              updated_at)\n         VALUES ($1, $2, 'Design', 1, 1, '{}', 1, 0, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "471b74a457ba8b45515f5b17dfa97db82569edf97bec208575be9dbf27b4bb42"
+}

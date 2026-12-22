@@ -32,6 +32,7 @@ pub fn build_app(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .nest("/auth", auth::routes(&state.config))
+        .nest("/account", auth::account_routes())
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .layer(auth::session_layer(&state.config, state.db.clone()));
