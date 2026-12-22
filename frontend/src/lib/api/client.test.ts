@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, get, onSignInNeeded, parseError, post } from './client.ts';
+import { ApiError, get, onSignInNeeded, parseError, post, upload } from './client.ts';
 
 const reply = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -74,5 +74,45 @@ describe('calls', () => {
     await expect(get('/api/a')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     await expect(get('/api/a', { signIn: false })).rejects.toMatchObject({ status: 401 });
     expect(prompt).toHaveBeenCalledOnce();
+  });
+});
+
+describe('upload', () => {
+  /** An `XMLHttpRequest` that never gets an answer. */
+  function hanging() {
+    const request = {
+      upload: {},
+      onabort: () => {},
+      onloadend: () => {},
+      open: vi.fn(),
+      send: vi.fn(),
+      // As in a browser, the end of the request follows.
+      abort: vi.fn(() => {
+        request.onabort();
+        request.onloadend();
+      })
+    };
+    vi.stubGlobal('XMLHttpRequest', function () {
+      return request;
+    });
+    return request;
+  }
+
+  it('stops when its signal is aborted', async () => {
+    const request = hanging();
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, 'removeEventListener');
+    const call = upload('/api/x', new FormData(), { signal: controller.signal });
+    controller.abort();
+    await expect(call).rejects.toBeInstanceOf(ApiError);
+    expect(request.abort).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing if the signal was aborted before', async () => {
+    const request = hanging();
+    const call = upload('/api/x', new FormData(), { signal: AbortSignal.abort() });
+    await expect(call).rejects.toBeInstanceOf(ApiError);
+    expect(request.send).not.toHaveBeenCalled();
   });
 });

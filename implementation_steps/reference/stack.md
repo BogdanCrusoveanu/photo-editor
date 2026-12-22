@@ -114,6 +114,7 @@ It needs `into_make_service_with_connect_info::<SocketAddr>()`.
 | Task | Command (from the repository root) |
 |---|---|
 | Run everything in development | `node scripts/dev.mjs` |
+| Stop what is still running and start again | `node scripts/restart.mjs` |
 | All checks, short output | `node scripts/check.mjs` (`be` or `fe` for one side) |
 | Backend checks by hand | in `backend/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Frontend checks by hand | in `frontend/`: `npm run check`, `npm run lint`, `npm test` |

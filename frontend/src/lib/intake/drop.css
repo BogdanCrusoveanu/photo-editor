@@ -1,0 +1,4 @@
+[data-dropping] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}

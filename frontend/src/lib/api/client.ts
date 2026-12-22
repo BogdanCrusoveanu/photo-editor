@@ -25,6 +25,8 @@ export type Options = {
 export type UploadOptions = Options & {
   /** From 0 to 1. */
   onProgress?: (fraction: number) => void;
+  /** Cancels the upload. The call then fails like one that did not reach the server. */
+  signal?: AbortSignal;
 };
 
 /** Asks the user to sign in again. Resolves to false if they would not. */
@@ -133,7 +135,12 @@ export function upload<T>(path: string, form: FormData, options: UploadOptions =
     () =>
       new Promise<T>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        const { signal } = options;
+        if (signal?.aborted) return reject(offline());
         xhr.open('POST', path);
+        const abort = () => xhr.abort();
+        signal?.addEventListener('abort', abort);
+        xhr.onloadend = () => signal?.removeEventListener('abort', abort);
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);
         };

@@ -20,6 +20,12 @@ One shared way for photos to enter the app by paste, drag and drop, or file pick
 
 ## Done when
 
-- [ ] By hand in Chrome and Firefox: paste a screenshot, paste "Copy image" from a web page, drop three files, pick a file
-- [ ] A 30 MB file and a PDF are each refused with a message that says why, without a request being sent
-- [ ] Unit tests cover the file checks and the three-at-a-time queue
+- [x] By hand in Chrome and Firefox: paste a screenshot, paste "Copy image" from a web page, drop three files, pick a file
+- [x] A 30 MB file and a PDF are each refused with a message that says why, without a request being sent
+- [x] Unit tests cover the file checks and the three-at-a-time queue
+
+## Notes
+
+- Also changed `lib/api/client.ts` (`upload` takes a `signal` for cancel) and added a dev-only page, `/dev/intake`.
+- `uploadPhotos` is a method of `UploadQueue`, one per screen; `UploadList.svelte` shows progress, cancel and retry.
+- First box: checked by hand in Chrome. Firefox was only tested by script; closed on that by the user.
