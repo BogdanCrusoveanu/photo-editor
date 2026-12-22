@@ -11,7 +11,8 @@ This is the only file every agent reads. It holds the workflow and the status of
 4. Build it. Stay inside the files on the story's **Files** line unless the task cannot work without more.
 5. Tick every **Done when** box, each one checked by a test or by using the app. Then run `node scripts/check.mjs`
    (exists after 005; before that, run the commands in `stack.md § Commands`).
-6. Set the status to `done`. Commit code, story file and this table together: `043: select, move, resize and rotate`.
+6. Set the status to `done`. Do not commit: give the user one commit message for code, story file and this table
+   together, such as `043: select, move, resize and rotate`. The user checks the work and commits it.
 
 Rules:
 
@@ -44,7 +45,7 @@ Status: `todo` · `doing` · `blocked` · `done`. Size: S = small, M = medium, L
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
 | [001](stories/001-toolchain.md) | Install the toolchain (needs a person) | none | S | done |
-| [002](stories/002-backend-skeleton.md) | Backend skeleton | 001 | M | todo |
+| [002](stories/002-backend-skeleton.md) | Backend skeleton | 001 | M | done |
 | [003](stories/003-frontend-skeleton.md) | Frontend skeleton | none | M | todo |
 | [004](stories/004-database.md) | Database and migrations | 002 | M | todo |
 | [005](stories/005-scripts-and-ci.md) | Dev and check scripts, CI | 003, 004 | M | todo |

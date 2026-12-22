@@ -1,0 +1,31 @@
+[package]
+name = "photo-editor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+
+[dependencies]
+argon2 = "0.6"
+axum = { version = "0.8.9", features = ["multipart", "macros"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+thiserror = "2"
+time = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "net", "signal"] }
+tower-http = { version = "0.7.1", features = ["csrf", "fs", "trace", "limit", "set-header", "compression-gzip"] }
+tower-sessions = "0.15"
+tower-sessions-sqlx-store = { version = "0.16", features = ["sqlite"] }
+tower_governor = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ts-rs = "12"
+uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+axum-test = "21"
+tempfile = "3"

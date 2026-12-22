@@ -36,7 +36,14 @@ TS_RS_LARGE_INT = "number"
 
 ## Done when
 
-- [ ] `cargo run` starts, and `/api/health` returns `{"status":"ok","cutoutAvailable":false}`
-- [ ] Tests: health, JSON 404 under `/api`, unknown page returns `200.html` with status 200, cross-site POST returns 403,
+- [x] `cargo run` starts, and `/api/health` returns `{"status":"ok","cutoutAvailable":false}`
+- [x] Tests: health, JSON 404 under `/api`, unknown page returns `200.html` with status 200, cross-site POST returns 403,
       a body that is not JSON returns `BAD_REQUEST` in the shared format
-- [ ] `cargo clippy --all-targets -- -D warnings` is clean
+- [x] `cargo clippy --all-targets -- -D warnings` is clean
+
+## Notes
+
+- Handlers take `ApiJson`, `ApiPath` and `ApiQuery` from `error.rs`, so rejections use the shared format.
+- A wrong method under `/api` answers `NOT_FOUND`; `/api/` needs its own route.
+- Run cargo from `backend/`, or `.cargo/config.toml` is not read.
+- Cargo warns about dependencies that later stories will use.

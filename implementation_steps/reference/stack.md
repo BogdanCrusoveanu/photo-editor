@@ -1,7 +1,7 @@
 # Stack
 
 Checked on 2026-12-22. The frontend set was installed, built, linted, type-checked and tested together.
-The backend set resolves together (`cargo generate-lockfile` level) but was **not compiled**: story 002 is its first build.
+The backend set, without the crates marked with a story number, compiled and passed its tests on Rust 1.100.1.
 
 ## Frontend
 
