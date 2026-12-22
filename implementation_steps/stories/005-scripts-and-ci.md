@@ -22,7 +22,13 @@ One command runs the app in development and one command runs every check, with o
 
 ## Done when
 
-- [ ] `node scripts/dev.mjs` serves the page on http://localhost:5173, and `/api/health` works through it
-- [ ] Ctrl+C leaves no process running
-- [ ] `node scripts/check.mjs` passes, and prints under 20 lines when everything is fine
-- [ ] A deliberate type error makes it exit with 1 and show that error
+- [x] `node scripts/dev.mjs` serves the page on http://localhost:5173, and `/api/health` works through it
+- [x] Ctrl+C leaves no process running
+- [x] `node scripts/check.mjs` passes, and prints under 20 lines when everything is fine
+- [x] A deliberate type error makes it exit with 1 and show that error
+
+## Notes
+
+- `dev.mjs` keeps the data in `data/` at the repository root, although the backend runs in `backend/`.
+- `check.mjs` reports the generated types as a check of its own, `be types`.
+- Tested on Windows only. The Unix signal handling in `dev.mjs` and the CI workflow have not run yet.

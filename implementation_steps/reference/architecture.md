@@ -52,7 +52,7 @@ data/                    git-ignored: app.db, assets/, thumbs/, fonts/, models/
 | Variable | Default | Meaning |
 |---|---|---|
 | `APP_BIND` | `127.0.0.1:3000` | Listen address |
-| `APP_DATA_DIR` | `data` | Database, photos, model. Relative to the working directory |
+| `APP_DATA_DIR` | `data` | Database, photos, model. Relative to the working directory; `scripts/dev.mjs` uses `data/` at the root |
 | `APP_STATIC_DIR` | `frontend/build` | Built frontend |
 | `APP_COOKIE_SECURE` | `true` | `scripts/dev.mjs` sets `false` for plain HTTP |
 | `APP_TRUST_PROXY` | `false` | Read the client address from proxy headers |

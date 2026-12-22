@@ -48,7 +48,7 @@ Status: `todo` · `doing` · `blocked` · `done`. Size: S = small, M = medium, L
 | [002](stories/002-backend-skeleton.md) | Backend skeleton | 001 | M | done |
 | [003](stories/003-frontend-skeleton.md) | Frontend skeleton | none | M | done |
 | [004](stories/004-database.md) | Database and migrations | 002 | M | done |
-| [005](stories/005-scripts-and-ci.md) | Dev and check scripts, CI | 003, 004 | M | todo |
+| [005](stories/005-scripts-and-ci.md) | Dev and check scripts, CI | 003, 004 | M | done |
 | [006](stories/006-ui-components.md) | Design tokens and base components | 003 | M | todo |
 
 ### Phase 1: Accounts
