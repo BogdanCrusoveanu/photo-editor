@@ -56,6 +56,9 @@ In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the sh
 `Tabs`, `Dialog`, `ConfirmDialog`, `Menu`, `Tooltip`, `Toast`, `Spinner`, `EmptyState`. Use bits-ui for behaviour,
 lucide for icons.
 
+`NumberField`, `Slider` and `ColorField` report one user change as `onpreview` (many), then `oncommit` or `oncancel`
+(once). Cancel calls `onpreview` with the old value first. Show messages with `toasts.show(message, action?)`.
+
 ## Wording
 
 - Buttons say what happens: "Remove background", "Download PNG". A finished action uses the same verb: "Background removed".

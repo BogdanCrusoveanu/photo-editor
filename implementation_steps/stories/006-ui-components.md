@@ -20,6 +20,13 @@ A small, accessible component set, so later stories only assemble screens.
 
 ## Done when
 
-- [ ] Every component works with the keyboard alone and shows a clear focus ring
-- [ ] Both themes look right on `/dev/ui`
-- [ ] Unit tests cover NumberField parsing: `12`, `12,5`, `1080/2`, `abc`, values outside the limits
+- [x] Every component works with the keyboard alone and shows a clear focus ring
+- [x] Both themes look right on `/dev/ui`
+- [x] Unit tests cover NumberField parsing: `12`, `12,5`, `1080/2`, `abc`, values outside the limits
+
+## Notes
+
+- `Slider` is a native range input, not bits-ui, so a held key commits once. Delete or Backspace also resets.
+- `NumberField`, `Slider` and `ColorField` also have `oncancel`, to match the editor store's `cancel()`.
+- A double-click on a slider track commits the clicked value, then the default: two undo steps.
+- The root layout sets up `<Toaster />` and the theme; shared control styles are in `lib/ui/controls.css`.

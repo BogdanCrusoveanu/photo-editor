@@ -1,0 +1,139 @@
+/* Looks shared by several components, including the elements bits-ui renders for them. */
+
+@layer components {
+  .ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--control-h);
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+    transition: filter 100ms;
+  }
+
+  .ui-button:hover:not(:disabled) {
+    filter: brightness(0.95);
+  }
+
+  .ui-button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .ui-button-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .ui-button-danger {
+    border-color: var(--danger);
+    background: var(--danger);
+    color: light-dark(#ffffff, #2b0b09);
+  }
+
+  .ui-button-ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .ui-button-ghost:hover:not(:disabled) {
+    background: var(--bg);
+  }
+
+  .ui-icon-button {
+    width: var(--control-h);
+    padding: 0;
+  }
+
+  .ui-icon-button[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .ui-input {
+    width: 100%;
+    min-width: 0;
+    height: var(--control-h);
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--panel);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ui-input:disabled {
+    opacity: 0.5;
+  }
+
+  .ui-label {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .ui-popup {
+    z-index: 50;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--shadow-popup);
+  }
+
+  .ui-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--control-h);
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+  }
+
+  .ui-option[data-highlighted] {
+    background: var(--bg);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  .ui-option[data-disabled] {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .ui-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .ui-dialog {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 41;
+    transform: translate(-50%, -50%);
+    width: min(440px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+    padding: 20px;
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--shadow-popup);
+  }
+
+  /* Behind transparent colours and photos. */
+  .ui-checkerboard {
+    background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+  }
+}
