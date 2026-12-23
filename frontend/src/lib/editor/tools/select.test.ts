@@ -1,0 +1,305 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createDoc, createShape } from '#lib/doc/create.ts';
+import { cornerPoints, type Point } from '#lib/doc/geometry.ts';
+import type { DesignDoc, Item } from '#lib/doc/types.ts';
+import { ImageCache } from '../render/imageCache.ts';
+import { itemOf, syncItems, type ItemNodes } from '../render/items.ts';
+import { createTestStage } from '../render/testStage.ts';
+import { EditorStore } from '../store.svelte.ts';
+import { SelectTool } from './select.ts';
+
+type Keys = { shiftKey?: boolean; altKey?: boolean };
+
+let close = () => {};
+afterEach(() => {
+  close();
+  vi.unstubAllGlobals();
+});
+
+/** The tool on a stage of its own, with what `Canvas.svelte` does around it. */
+function setup(items: Item[], zoom = 1) {
+  const { window, container, stage, group, overlay, handle } = createTestStage(zoom);
+  const store = new EditorStore(createDoc({ width: 1000, height: 1000, items }));
+  const nodes: ItemNodes = new Map();
+  const images = new ImageCache(() => {});
+  const tool = new SelectTool({ stage, container, group, overlay, nodes, images, store });
+
+  let shown: DesignDoc | null = null;
+  const sync = () => {
+    syncItems(group, nodes, shown, store.doc, images);
+    shown = store.doc;
+    tool.refresh();
+  };
+  sync();
+
+  const send = async (target: EventTarget, type: string, { x, y }: Point, keys: Keys, id = 1) => {
+    const at = { clientX: x, clientY: y, button: 0, pointerId: id, ...keys };
+    target.dispatchEvent(Object.assign(new Event(type), at));
+    sync();
+    await Promise.resolve();
+  };
+  // The browser sends the pointer event first, then the mouse event that Konva listens to.
+  const down = async (at: Point, keys: Keys = {}) => {
+    await send(container, 'pointerdown', at, keys);
+    await send(stage.content, 'mousedown', at, keys);
+  };
+  const move = async (at: Point, keys: Keys = {}) => {
+    await send(window, 'pointermove', at, keys);
+    await send(window, 'mousemove', at, keys);
+  };
+  const up = async (at: Point, keys: Keys = {}) => {
+    await send(window, 'pointerup', at, keys);
+    await send(window, 'mouseup', at, keys);
+    sync();
+  };
+  const click = async (at: Point, keys?: Keys) => {
+    await down(at, keys);
+    await up(at, keys);
+  };
+  const drag = async (from: Point, to: Point, keys?: Keys, steps = 10) => {
+    await down(from, keys);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      await move({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }, keys);
+    }
+  };
+  const press = async (key: string) => {
+    window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key }));
+    sync();
+    await Promise.resolve();
+  };
+
+  close = () => {
+    tool.destroy();
+    stage.destroy();
+  };
+  return {
+    store,
+    click,
+    down,
+    move,
+    up,
+    drag,
+    press,
+    cancelPointer: (id: number) => send(window, 'pointercancel', { x: 0, y: 0 }, {}, id),
+    select: (...ids: string[]) => {
+      store.selection = ids;
+      sync();
+    },
+    undo: () => {
+      store.undo();
+      sync();
+    },
+    handle,
+    shape: (id: string) => nodes.get(id)!,
+    item: (id: string) => store.doc.items.find((item) => item.id === id)!
+  };
+}
+
+const box = (id: string, x: number, y: number, more: Parameters<typeof createShape>[0] = {}) =>
+  createShape({ id, x, y, w: 100, h: 100, ...more });
+
+describe('selecting', () => {
+  test('click, Shift+click and a click beside everything', async () => {
+    const { store, click } = setup([box('a', 200, 200), box('b', 500, 200)]);
+    await click({ x: 200, y: 200 });
+    expect(store.selection).toEqual(['a']);
+    await click({ x: 500, y: 200 }, { shiftKey: true });
+    expect(store.selection).toEqual(['a', 'b']);
+    await click({ x: 200, y: 200 }, { shiftKey: true });
+    expect(store.selection).toEqual(['b']);
+    await click({ x: 800, y: 800 });
+    expect(store.selection).toEqual([]);
+  });
+
+  test('Alt+click goes one deeper each time, and round again', async () => {
+    const { store, click } = setup([
+      box('back', 200, 200),
+      box('mid', 200, 200),
+      box('top', 200, 200)
+    ]);
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await click({ x: 200, y: 200 }, { altKey: true });
+      seen.push(...store.selection);
+    }
+    expect(seen).toEqual(['top', 'mid', 'back', 'top']);
+  });
+
+  test('a rectangle selects what it touches, and Escape brings the old selection back', async () => {
+    const { store, drag, up, press, select } = setup([box('a', 200, 200), box('b', 500, 200)]);
+    await drag({ x: 50, y: 50 }, { x: 470, y: 300 });
+    expect(store.live?.kind).toBe('marquee');
+    await up({ x: 470, y: 300 });
+    expect(store.selection).toEqual(['a', 'b']);
+    expect(store.live).toBeNull();
+
+    select('b');
+    await drag({ x: 50, y: 50 }, { x: 170, y: 170 }, { shiftKey: true });
+    expect(store.selection).toEqual(['b', 'a']);
+    await press('Escape');
+    expect(store.selection).toEqual(['b']);
+  });
+
+  test('Escape before a press becomes a drag brings the old selection back', async () => {
+    const { store, down, press, up, select } = setup([box('a', 200, 200), box('b', 500, 200)]);
+    select('b');
+    await down({ x: 200, y: 200 });
+    expect(store.selection).toEqual(['a']);
+    await press('Escape');
+    await up({ x: 200, y: 200 });
+    expect(store.selection).toEqual(['b']);
+  });
+
+  test('an undo during a rectangle does not leave a removed item selected', async () => {
+    const { store, drag, undo, select } = setup([box('a', 200, 200)]);
+    store.commit('Add', (doc) => ({ ...doc, items: [...doc.items, box('new', 500, 500)] }));
+    select('new');
+    await drag({ x: 50, y: 50 }, { x: 170, y: 170 }, { shiftKey: true });
+    undo();
+    expect(store.selection).not.toContain('new');
+  });
+});
+
+describe('moving', () => {
+  test('is one undo entry, and Shift keeps to one axis', async () => {
+    const { store, drag, up, item, undo } = setup([box('a', 200, 200)]);
+    await drag({ x: 200, y: 200 }, { x: 260, y: 230 });
+    expect(item('a').x).toBe(200);
+    expect(store.live).toMatchObject({ kind: 'move', x: 260, y: 230 });
+    await up({ x: 260, y: 230 });
+    expect(item('a')).toMatchObject({ x: 260, y: 230 });
+    undo();
+    expect(item('a')).toMatchObject({ x: 200, y: 200 });
+    expect(store.canUndo).toBe(false);
+
+    await drag({ x: 200, y: 200 }, { x: 260, y: 230 }, { shiftKey: true });
+    await up({ x: 260, y: 230 }, { shiftKey: true });
+    expect(item('a')).toMatchObject({ x: 260, y: 200 });
+  });
+
+  test('Alt leaves the original and moves a copy', async () => {
+    const { store, drag, up, item } = setup([box('a', 200, 200)]);
+    await drag({ x: 200, y: 200 }, { x: 300, y: 200 }, { altKey: true });
+    await up({ x: 300, y: 200 }, { altKey: true });
+    expect(store.doc.items).toHaveLength(2);
+    expect(item('a').x).toBe(200);
+    expect(item(store.selection[0]!).x).toBe(300);
+    expect(store.undoLabel).toBe('Duplicate');
+  });
+
+  test('Escape puts everything back, a cancelled second finger does not', async () => {
+    const { store, drag, press, cancelPointer, shape } = setup([box('a', 200, 200)]);
+    await drag({ x: 200, y: 200 }, { x: 300, y: 300 });
+    await cancelPointer(2);
+    expect(shape('a').x()).toBe(300);
+    await press('Escape');
+    expect(shape('a').x()).toBe(200);
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('a lock on the position allows selecting only, a full lock lets the click through', async () => {
+    const { store, drag, up, item, click } = setup([
+      box('behind', 500, 200),
+      box('pos', 200, 200, { lock: 'position' }),
+      box('all', 500, 200, { lock: 'all' })
+    ]);
+    await drag({ x: 200, y: 200 }, { x: 300, y: 300 });
+    await up({ x: 300, y: 300 });
+    expect(store.selection).toEqual(['pos']);
+    expect(item('pos')).toMatchObject({ x: 200, y: 200 });
+    await click({ x: 500, y: 200 });
+    expect(store.selection).toEqual(['behind']);
+  });
+});
+
+describe('the handles', () => {
+  test('a corner of a turned item keeps the ratio and the opposite corner', async () => {
+    const start = box('a', 400, 400, { w: 200, h: 120, rotation: 30 });
+    const { store, drag, up, item, handle, select } = setup([start]);
+    select('a');
+    const to = { x: 620, y: 560 };
+    await drag(handle('bottom-right'), to);
+    expect(store.live?.kind).toBe('resize');
+    await up(to);
+    const after = item('a');
+    expect(after.w).toBeGreaterThan(210);
+    expect(after.w / after.h).toBeCloseTo(200 / 120, 3);
+    const [was] = cornerPoints(start);
+    const [is] = cornerPoints(after);
+    expect(Math.hypot(is.x - was.x, is.y - was.y)).toBeLessThan(0.05);
+    expect(store.undoLabel).toBe('Resize');
+  });
+
+  test('several items resize together, and one undo restores all of them', async () => {
+    const items = [box('a', 200, 200), box('b', 400, 200), box('c', 300, 400)];
+    const { store, drag, up, item, handle, select, undo } = setup(items);
+    select('a', 'b', 'c');
+    const from = handle('bottom-right');
+    const to = { x: from.x + 150, y: from.y + 150 };
+    await drag(from, to);
+    await up(to);
+    for (const id of ['a', 'b', 'c']) expect(item(id).w).toBeCloseTo(150, 1);
+    undo();
+    expect(store.doc.items).toEqual(items);
+    expect(store.canUndo).toBe(false);
+  });
+
+  // At a low zoom, 4 design pixels are less than one screen pixel, which Konva does not accept.
+  test.each([1, 0.25, 0.05])(
+    'a side stops at 4 px at zoom %f, also on a slow drag',
+    async (zoom) => {
+      const { drag, up, item, handle, select } = setup(
+        [box('a', 500, 500, { w: 400, h: 400 })],
+        zoom
+      );
+      select('a');
+      const from = handle('middle-right');
+      const left = 300 * zoom;
+      // Up to the other edge, in steps of a third of a screen pixel, and not past it.
+      const to = { x: left, y: from.y };
+      await drag(from, to, {}, Math.ceil((from.x - left) * 3));
+      await up(to);
+      expect(item('a')).toMatchObject({ x: 302, w: 4, h: 400 });
+    }
+  );
+
+  test('a rotation follows the pointer past 180 degrees and changes no size', async () => {
+    const { store, down, move, up, item, handle, select } = setup([box('a', 400, 400)]);
+    select('a');
+    const from = handle('rotater');
+    const radius = 400 - from.y;
+    const at = (degrees: number) => {
+      const angle = (degrees * Math.PI) / 180;
+      return { x: 400 + radius * Math.sin(angle), y: 400 - radius * Math.cos(angle) };
+    };
+    await down(from);
+    for (let angle = 10; angle <= 230; angle += 10) await move(at(angle));
+    expect(store.live?.kind).toBe('rotate');
+    expect(store.live?.rotation).toBeCloseTo(-130, 3);
+    await up(at(230));
+    expect(item('a')).toMatchObject({ x: 400, y: 400, w: 100, h: 100, rotation: -130 });
+  });
+
+  test('an item thinner than a screen pixel still turns', async () => {
+    const thin = box('a', 5000, 5000, { w: 4000, h: 4 });
+    const { drag, up, item, handle, select } = setup([thin], 0.1);
+    select('a');
+    const from = handle('rotater');
+    const to = { x: 500 + (500 - from.y), y: 500 };
+    await drag(from, to);
+    await up(to);
+    expect(item('a').rotation).toBeCloseTo(90, 1);
+  });
+
+  test('Escape puts back a resize', async () => {
+    const { store, drag, press, handle, select, shape } = setup([box('a', 400, 400)]);
+    select('a');
+    await drag(handle('middle-right'), { x: 600, y: 400 });
+    expect(itemOf(shape('a')).w).toBeCloseTo(250, 1);
+    await press('Escape');
+    expect(itemOf(shape('a')).w).toBe(100);
+    expect(shape('a').x()).toBe(400);
+    expect(store.canUndo).toBe(false);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { pointInShape, shapeBounds, tracePath, type PathContext } from './shapes.ts';
+import { outlinePoints, pointInShape, shapeBounds, tracePath, type PathContext } from './shapes.ts';
 import type { ShapeSpec } from './types.ts';
 
 const shapes: [string, ShapeSpec][] = [
@@ -79,6 +79,21 @@ describe.each(shapes)('%s', (_, shape) => {
 
     const box = shapeBounds(shape, 300, 200);
     expect([box.x, box.y, box.w, box.h].map(Math.round)).toEqual([0, 0, 300, 200]);
+  });
+
+  test('has an outline that is on the edge, between inside and outside', () => {
+    const outline = outlinePoints(shape, 300, 200);
+    const xs = outline.map(({ x }) => x);
+    const ys = outline.map(({ y }) => y);
+    const sides = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    expect(sides.map(Math.round)).toEqual([0, 300, 0, 200]);
+    // The others are the corners that `pointInShape` itself goes by.
+    if (shape.kind !== 'rect' && shape.kind !== 'ellipse') return;
+    for (const { x, y } of outline) {
+      const at = (t: number) => [150 + (x - 150) * t, 100 + (y - 100) * t] as const;
+      expect(pointInShape(shape, 300, 200, ...at(0.99))).toBe(true);
+      expect(pointInShape(shape, 300, 200, ...at(1.01))).toBe(false);
+    }
   });
 
   test('has its middle inside and the outside of the box outside', () => {

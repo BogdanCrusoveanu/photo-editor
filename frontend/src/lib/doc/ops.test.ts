@@ -6,6 +6,7 @@ import {
   canEdit,
   canSelectOnCanvas,
   canTransform,
+  duplicateItems,
   moveItems,
   removeItems,
   renameItem,
@@ -195,5 +196,50 @@ describe('reorder', () => {
     [['e', 'a'], 2, 'bcaed']
   ])('%j to %s', (ids, to, expected) => {
     expect(order(reorderItems(doc, ids, to))).toBe(expected);
+  });
+});
+
+describe('gestures', () => {
+  test('keep positions, sizes and angles to 0.01', () => {
+    const doc = createDoc({ items: [createShape()] });
+    const id = doc.items[0]!.id;
+    const next = updateItems(doc, [id], {
+      x: 1 / 3,
+      y: -2 / 3,
+      w: 10.006,
+      h: 1,
+      rotation: 30.0049
+    });
+    expect(next.items[0]).toMatchObject({ x: 0.33, y: -0.67, w: 10.01, h: 4, rotation: 30 });
+    const same = updateItems(next, [id], { x: 0.333, w: Number.NaN, h: Number.POSITIVE_INFINITY });
+    expect(same).toBe(next);
+  });
+
+  test('duplicates above the topmost original, unlocked and in a group of their own', () => {
+    const doc = createDoc({
+      items: [
+        createShape({ groupId: 'g', lock: 'position' }),
+        createShape({ groupId: 'g' }),
+        createShape()
+      ]
+    });
+    const [a, b, c] = doc.items;
+    const result = duplicateItems(doc, [a!.id, b!.id], (item) => ({ x: item.x + 5 }));
+    const items = result.doc.items;
+    expect(items.map((item) => item.id)).toEqual([a!.id, b!.id, ...result.ids, c!.id]);
+    expect(items[2]).toMatchObject({ x: 5, y: 0, lock: 'none' });
+    expect(items[2]!.groupId).toBe(items[3]!.groupId);
+    expect(items[2]!.groupId).not.toBe('g');
+    expect(duplicateItems(doc, [], () => ({})).doc).toBe(doc);
+  });
+
+  test('a copy of one group member is in no group, and does not split the group', () => {
+    const doc = createDoc({
+      items: [createShape({ groupId: 'g' }), createShape({ groupId: 'g' })]
+    });
+    const [a, b] = doc.items;
+    const result = duplicateItems(doc, [a!.id], () => ({}));
+    expect(result.doc.items.map((item) => item.id)).toEqual([a!.id, b!.id, ...result.ids]);
+    expect(result.doc.items[2]!.groupId).toBeNull();
   });
 });

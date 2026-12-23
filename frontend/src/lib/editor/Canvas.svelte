@@ -35,6 +35,7 @@
 
   function stage(node: HTMLDivElement) {
     const created = new StageController(node, {
+      store,
       onview: (view) => (store.view = view),
       // Read once: another function must not build the stage again.
       urlOf: untrack(() => urlOf)
@@ -54,12 +55,17 @@
 
   $effect(() => controller?.setDoc(store.doc));
   $effect(() => controller?.setView(store.view));
+  $effect(() => {
+    // Both decide which handles show. The document is followed by `setDoc`.
+    void [store.selection, store.tool];
+    untrack(() => controller?.refreshSelection());
+  });
 </script>
 
 <!-- A finger or a trackpad over the canvas must not zoom the page or go back a page. The wheel is
   taken by `StageController`. -->
 <div
-  class="relative size-full touch-none overflow-hidden overscroll-none bg-bg"
+  class="relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg"
   {@attach noPageZoom}
 >
   <!-- Absolute, so that the canvas never decides how large its place is. -->

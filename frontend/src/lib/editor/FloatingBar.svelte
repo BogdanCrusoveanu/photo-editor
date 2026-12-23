@@ -1,0 +1,89 @@
+<script lang="ts">
+  // The most used actions, above the selection. It also shows the size or angle during a drag.
+
+  import Copy from '@lucide/svelte/icons/copy';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { normalizeAngle, rotatedBounds, uniteBoxes } from '#lib/doc/geometry.ts';
+  import IconButton from '#lib/ui/IconButton.svelte';
+  import { commands, type Command } from './commands.ts';
+  import { barPosition } from './floating.ts';
+  import { getEditor } from './store.svelte.ts';
+
+  const store = getEditor();
+
+  const actions = [
+    { command: commands.duplicate, icon: Copy },
+    { command: commands.delete, icon: Trash2 }
+  ];
+
+  let width = $state(0);
+  let height = $state(0);
+  let barWidth = $state(0);
+  let barHeight = $state(0);
+  let labelWidth = $state(0);
+  let labelHeight = $state(0);
+
+  /** The box around the selection, in CSS pixels of the canvas. */
+  const selection = $derived.by(() => {
+    if (store.live || store.tool !== 'select') return null;
+    const { zoom, x, y } = store.view;
+    const selected = new Set(store.selection);
+    const items = store.doc.items.filter((item) => item.visible && selected.has(item.id));
+    const box = uniteBoxes(items.map(rotatedBounds));
+    return box && { x: x + box.x * zoom, y: y + box.y * zoom, w: box.w * zoom, h: box.h * zoom };
+  });
+
+  const position = $derived(
+    selection && barPosition(selection, { width: barWidth, height: barHeight }, { width, height })
+  );
+
+  const label = $derived.by(() => {
+    const { live } = store;
+    if (live?.kind === 'resize') return `${Math.round(live.w)} × ${Math.round(live.h)}`;
+    // Never -0° or -180°.
+    if (live?.kind === 'rotate') return `${normalizeAngle(Math.round(live.rotation)) || 0}°`;
+    return null;
+  });
+
+  const run = (command: Command) => command.run(store);
+</script>
+
+<div
+  class="pointer-events-none absolute inset-0 overflow-hidden"
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+>
+  {#if position}
+    <div
+      class="pointer-events-auto absolute flex w-max gap-1 rounded-panel border border-border bg-panel p-1 shadow-(--shadow-popup)"
+      style:left="{position.x}px"
+      style:top="{position.y}px"
+      role="toolbar"
+      aria-label="Selection"
+      bind:offsetWidth={barWidth}
+      bind:offsetHeight={barHeight}
+    >
+      {#each actions as { command, icon: Icon } (command.id)}
+        <IconButton
+          label={command.label}
+          disabled={!command.isEnabled(store)}
+          onclick={() => run(command)}
+        >
+          <Icon size={16} />
+        </IconButton>
+      {/each}
+    </div>
+  {/if}
+
+  {#if label && store.live}
+    <output
+      class="absolute rounded-control border border-border bg-panel px-2 py-0.5 text-xs whitespace-nowrap tabular-nums"
+      style:left="{Math.max(0, Math.min(store.live.pointer.x + 16, width - labelWidth))}px"
+      style:top="{Math.max(0, Math.min(store.live.pointer.y + 16, height - labelHeight))}px"
+      bind:offsetWidth={labelWidth}
+      bind:offsetHeight={labelHeight}
+    >
+      {label}
+    </output>
+  {/if}
+</div>

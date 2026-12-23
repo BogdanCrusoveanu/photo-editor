@@ -1,6 +1,12 @@
 // What the user can do in the editor. Buttons, menus and shortcuts all run these, never an edit directly.
 
-import { canDelete, canSelectOnCanvas, removeItems, reorderItems } from '#lib/doc/ops.ts';
+import {
+  canDelete,
+  canSelectOnCanvas,
+  duplicateItems,
+  removeItems,
+  reorderItems
+} from '#lib/doc/ops.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
 import type { EditorStore } from './store.svelte.ts';
 
@@ -12,6 +18,9 @@ export interface Command {
   isEnabled(store: EditorStore): boolean;
   run(store: EditorStore): void;
 }
+
+/** How far a duplicate lands from its original, in design pixels. */
+const DUPLICATE_OFFSET = 16;
 
 /** What "select all" takes: not what is hidden, and not what only the layers panel can select. */
 const selectable = (store: EditorStore) =>
@@ -47,6 +56,24 @@ export const commands = {
     shortcut: ['Mod+Shift+Z', 'Mod+Y'],
     isEnabled: (store) => store.canRedo,
     run: (store) => store.redo()
+  },
+  duplicate: {
+    id: 'duplicate',
+    label: 'Duplicate',
+    shortcut: ['Mod+D'],
+    isEnabled: (store) => store.selection.length > 0,
+    run: (store) => {
+      let copies: string[] = [];
+      store.commit('Duplicate', (doc) => {
+        const result = duplicateItems(doc, store.selection, (item) => ({
+          x: item.x + DUPLICATE_OFFSET,
+          y: item.y + DUPLICATE_OFFSET
+        }));
+        copies = result.ids;
+        return result.doc;
+      });
+      if (copies.length > 0) store.selection = copies;
+    }
   },
   delete: {
     id: 'delete',

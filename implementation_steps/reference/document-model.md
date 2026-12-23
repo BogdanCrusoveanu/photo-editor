@@ -78,6 +78,7 @@ A circle is `ellipse` with `w === h`, a square is `rect` with `w === h`. Both us
 - Edits are pure functions in `lib/doc/ops.ts`: `(doc, ...args) => doc`. If nothing changed, return the same object.
 - `flipX` and `flipY` mirror the whole item: its shape, fill and photo.
 - Ids come from `crypto.randomUUID()`.
+- Edits round `x`, `y`, `w`, `h` and `rotation` to 0.01.
 - `parseDoc(unknown)` validates with zod and upgrades old versions step by step (`migrations[from]`).
   A version newer than `DOC_VERSION` is an error with a clear message.
 

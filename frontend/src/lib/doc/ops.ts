@@ -33,6 +33,44 @@ export function removeItems(doc: DesignDoc, ids: readonly string[]): DesignDoc {
   return items.length === doc.items.length ? doc : { ...doc, items };
 }
 
+/**
+ * Adds a copy of every item of `ids`, right above the topmost of them and its group. A copy is not
+ * locked and not in a collage cell, and the copies of one group form a group of their own, unless
+ * there is only one. `place` says what differs.
+ */
+export function duplicateItems(
+  doc: DesignDoc,
+  ids: readonly string[],
+  place: (item: Item) => Partial<Pick<Item, 'x' | 'y'>>
+): { doc: DesignDoc; ids: string[] } {
+  const wanted = new Set(ids);
+  const originals = doc.items.filter((item) => wanted.has(item.id));
+  if (originals.length === 0) return { doc, ids: [] };
+  const groups = new Map<string, string | null>();
+  const copies = originals.map((item): Item => {
+    let { groupId } = item;
+    if (groupId !== null) {
+      if (!groups.has(groupId)) {
+        const several = originals.filter((other) => other.groupId === groupId).length > 1;
+        groups.set(groupId, several ? crypto.randomUUID() : null);
+      }
+      groupId = groups.get(groupId)!;
+    }
+    const { x = item.x, y = item.y } = place(item);
+    const copy = { ...item, id: crypto.randomUUID(), groupId, x: round(x), y: round(y) };
+    copy.lock = 'none';
+    if (copy.kind === 'photo') copy.cell = null;
+    return copy;
+  });
+  // The members of a group stay next to each other.
+  const top = originals.at(-1)!;
+  const above =
+    top.groupId === null
+      ? doc.items.indexOf(top) + 1
+      : doc.items.findLastIndex((item) => item.groupId === top.groupId) + 1;
+  return { doc: addItems(doc, copies, above), ids: copies.map((copy) => copy.id) };
+}
+
 /** Changes content, look or geometry. Each item takes the part of the patch that its lock allows. */
 export function updateItems(
   doc: DesignDoc,
@@ -135,12 +173,16 @@ function withValues(item: Item, values: Partial<Item>): Item {
   return differs ? ({ ...item, ...values } as Item) : item;
 }
 
+/** Positions, sizes and angles are kept to 0.01. */
+const round = (value: number) => Math.round(value * 100) / 100;
+
 /** Keeps single numbers inside their limits. Undefined means: leave the old value. */
 function fitValue(key: string, value: unknown): unknown {
   if (typeof value !== 'number') return value;
   if (!Number.isFinite(value)) return undefined;
-  if (key === 'w' || key === 'h') return Math.max(4, value);
-  if (key === 'rotation') return normalizeAngle(value);
+  if (key === 'x' || key === 'y') return round(value);
+  if (key === 'w' || key === 'h') return Math.max(4, round(value));
+  if (key === 'rotation') return normalizeAngle(round(value));
   if (key === 'opacity') return clamp(value, 0, 1);
   if (key === 'size') return clamp(value, 4, 2000);
   if (key === 'weight') return clamp(value, 100, 900);

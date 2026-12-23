@@ -1,17 +1,22 @@
 // One Konva node for each item, kept in step with the document.
 
-import { Group } from 'konva/lib/Group.js';
+import type { Group } from 'konva/lib/Group.js';
+import type { Layer } from 'konva/lib/Layer.js';
+import type { Stage } from 'konva/lib/Stage.js';
 import { Shape } from 'konva/lib/Shape.js';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { DesignDoc, Item } from '#lib/doc/types.ts';
 import { applyFlip, drawItem } from './drawItem.ts';
 import type { ImageSource } from './imageCache.ts';
 
+/** For the tools, which leave Konva to this folder. */
+export type { Group, Layer, Shape, Stage };
 export type ItemNodes = Map<string, Shape>;
 
 export const itemOf = (node: Shape) => node.getAttr('item') as Item;
 
-function attrs(item: Item) {
+/** Everything about a node that comes from its item. */
+export function itemAttrs(item: Item) {
   return {
     item,
     x: item.x,
@@ -22,6 +27,8 @@ function attrs(item: Item) {
     offsetY: item.h / 2,
     scaleX: 1,
     scaleY: 1,
+    skewX: 0,
+    skewY: 0,
     rotation: item.rotation,
     opacity: item.opacity,
     visible: item.visible
@@ -30,7 +37,7 @@ function attrs(item: Item) {
 
 export function createItemNode(item: Item, images: ImageSource): Shape {
   return new Shape({
-    ...attrs(item),
+    ...itemAttrs(item),
     sceneFunc: (ctx, node) => drawItem(ctx._context, itemOf(node), images),
     hitFunc: (ctx, node) => {
       const current = itemOf(node);
@@ -68,7 +75,7 @@ export function syncItems(
       nodes.set(item.id, created);
       group.add(created);
     } else if (before.get(item.id) !== item) {
-      node.setAttrs(attrs(item));
+      node.setAttrs(itemAttrs(item));
     }
     before.delete(item.id);
   }

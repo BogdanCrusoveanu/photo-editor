@@ -9,6 +9,7 @@
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
   import Canvas from './Canvas.svelte';
+  import FloatingBar from './FloatingBar.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
   import { EditorStore, setEditor } from './store.svelte.ts';
@@ -116,8 +117,7 @@
     <main class="relative min-h-0 min-w-0 flex-1">
       <h1 class="sr-only">{name}</h1>
       <Canvas bind:this={canvas} />
-      <!-- For the floating selection bar of story 043. -->
-      <div class="pointer-events-none absolute inset-0"></div>
+      <FloatingBar />
 
       {#if narrow && panels.sheet}
         <section

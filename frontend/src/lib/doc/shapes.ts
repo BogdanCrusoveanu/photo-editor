@@ -103,6 +103,38 @@ export function pointInShape(
   }
 }
 
+/** The outline as straight lines, in either direction. Curves are close enough for hit tests. */
+export function outlinePoints(shape: ShapeSpec, w: number, h: number): Point[] {
+  switch (shape.kind) {
+    case 'rect': {
+      const r = cornerRadius(shape.radius, w, h);
+      const corners = [
+        { x: w - r, y: r, from: -90 },
+        { x: w - r, y: h - r, from: 0 },
+        { x: r, y: h - r, from: 90 },
+        { x: r, y: r, from: 180 }
+      ];
+      const steps = r === 0 ? 0 : CURVE_STEPS / 4;
+      return corners.flatMap(({ x, y, from }) =>
+        Array.from({ length: steps + 1 }, (_, i) => {
+          const angle = ((from + (steps && (i / steps) * 90)) * Math.PI) / 180;
+          return { x: x + r * Math.cos(angle), y: y + r * Math.sin(angle) };
+        })
+      );
+    }
+    case 'ellipse':
+      return Array.from({ length: CURVE_STEPS * 2 }, (_, i) => {
+        const angle = (i / CURVE_STEPS) * Math.PI;
+        return { x: (w / 2) * (1 + Math.cos(angle)), y: (h / 2) * (1 + Math.sin(angle)) };
+      });
+    case 'polygon':
+    case 'star':
+      return cornersOf(shape, w, h);
+    case 'heart':
+      return heartPoints(w, h);
+  }
+}
+
 /** The box around the traced path. */
 export function shapeBounds(shape: ShapeSpec, w: number, h: number): Box {
   if (shape.kind === 'rect' || shape.kind === 'ellipse') return { x: 0, y: 0, w, h };

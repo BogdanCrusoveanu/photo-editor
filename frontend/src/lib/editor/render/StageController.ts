@@ -7,9 +7,11 @@ import { Shape } from 'konva/lib/Shape.js';
 import { Stage } from 'konva/lib/Stage.js';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { DesignDoc, Fill } from '#lib/doc/types.ts';
+import type { EditorStore } from '../store.svelte.ts';
+import { SelectTool } from '../tools/select.ts';
 import { paintFill } from './drawItem.ts';
 import { ImageCache } from './imageCache.ts';
-import { itemOf, syncItems, type ItemNodes } from './items.ts';
+import { syncItems, type ItemNodes } from './items.ts';
 import { clampView, fitView, zoomAt, type Size, type View } from './view.ts';
 
 /** The side of one square of the transparent pattern, in CSS pixels. */
@@ -21,6 +23,8 @@ const LINE_HEIGHT = 16;
 const WHEEL_ZOOM_MAX = 25;
 
 export type StageOptions = {
+  /** What is selected and dragged on the canvas. */
+  store: EditorStore;
   /** The controller changed the view: it fitted, or the user zoomed or moved it. */
   onview: (view: View) => void;
   /** Where a photo is loaded from. */
@@ -55,14 +59,16 @@ export class StageController {
   private readonly stage: Stage;
   /** Behind the design: the checkerboard. Never exported. */
   private readonly underlay = new Layer({ listening: false });
-  private readonly content = new Layer();
+  /** Clicks are worked out from the document, so the items need no hit graph. */
+  private readonly content = new Layer({ listening: false });
   private readonly outline = new Layer({ listening: false });
-  /** Selection handles, guides and marquee (story 043). Never exported. */
+  /** Selection handles, guides and marquee. Never exported. */
   private readonly overlay = new Layer();
   /** Clipped to the design shape. Its first child is the background. */
   private readonly group: Group;
   private readonly nodes: ItemNodes = new Map();
   private readonly images: ImageCache;
+  private readonly select: SelectTool;
   private readonly onview: StageOptions['onview'];
   private readonly listeners = new AbortController();
   private stopWatchingRatio = () => {};
@@ -74,7 +80,7 @@ export class StageController {
 
   constructor(
     private readonly container: HTMLDivElement,
-    { onview, urlOf }: StageOptions
+    { store, onview, urlOf }: StageOptions
   ) {
     this.onview = onview;
     this.images = new ImageCache(() => this.content.batchDraw(), urlOf);
@@ -100,12 +106,14 @@ export class StageController {
     this.outline.add(new Shape({ sceneFunc: (ctx) => this.drawEdge(ctx._context) }));
     this.stage.add(this.underlay, this.content, this.outline, this.overlay);
 
-    this.content.on('click tap', ({ target, evt }) => {
-      // Konva reports a click for every mouse button.
-      if (evt instanceof MouseEvent && evt.button !== 0) return;
-      if (!(target instanceof Shape)) return;
-      const item = itemOf(target);
-      if (item?.kind === 'photo' && item.content) this.images.retry(item.content.assetId);
+    this.select = new SelectTool({
+      stage: this.stage,
+      container,
+      group: this.group,
+      overlay: this.overlay,
+      nodes: this.nodes,
+      images: this.images,
+      store
     });
     this.listen();
     this.watchPixelRatio();
@@ -119,6 +127,12 @@ export class StageController {
     this.stage.batchDraw();
     if (this.view) this.changeView(this.view);
     else this.fit();
+    this.select.refresh();
+  }
+
+  /** The selection or the tool changed. */
+  refreshSelection() {
+    this.select.refresh();
   }
 
   /** The view as the editor has it. Ignored before the design has been fitted. */
@@ -163,6 +177,7 @@ export class StageController {
 
   destroy() {
     this.listeners.abort();
+    this.select.destroy();
     this.stopWatchingRatio();
     this.images.destroy();
     this.stage.destroy();

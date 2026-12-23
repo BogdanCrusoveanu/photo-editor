@@ -1,6 +1,7 @@
 // The open design and everything about editing it, see `editor-engine.md § State`.
 
 import { createContext } from 'svelte';
+import type { Point, RotatedBox } from '#lib/doc/geometry.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
 import { History, type HistoryOptions, type Snapshot } from './history.ts';
 
@@ -8,6 +9,15 @@ export type Tool = 'select' | 'hand' | 'text' | 'shape';
 export type Mode =
   { kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { kind: 'editText'; id: string };
 export type Edit = (doc: DesignDoc) => DesignDoc;
+/**
+ * What is being dragged on the canvas, or the selection rectangle: where it is now, in design pixels
+ * with `x` and `y` at the centre, and where the pointer is, in CSS pixels of the canvas. For several
+ * items it is the box around them.
+ */
+export type Live = RotatedBox & {
+  kind: 'move' | 'resize' | 'rotate' | 'marquee';
+  pointer: Point;
+};
 
 export class EditorStore {
   /** Raw: documents are immutable, and deep proxies would be slow. Change it only through edits. */
@@ -17,6 +27,8 @@ export class EditorStore {
   mode = $state.raw<Mode>({ kind: 'normal' });
   /** Not part of undo. */
   view = $state.raw({ zoom: 1, x: 0, y: 0 });
+  /** Set only during a drag on the canvas. */
+  live = $state.raw<Live | null>(null);
 
   private readonly history: History;
   /** What the history offers, copied here because `History` itself is not reactive. */

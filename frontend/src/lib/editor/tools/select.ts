@@ -1,0 +1,547 @@
+// The select tool: click, rectangle and drag on the canvas, and the handles for size and rotation.
+// The document changes once, when a drag ends. Until then only the nodes move, so Escape can put
+// everything back.
+
+import {
+  normalizeAngle,
+  rotatedBounds,
+  uniteBoxes,
+  type Box,
+  type Point,
+  type RotatedBox
+} from '#lib/doc/geometry.ts';
+import { canTransform, duplicateItems, moveItems, updateItems } from '#lib/doc/ops.ts';
+import { itemsAt, itemsTouching } from '#lib/doc/pick.ts';
+import type { DesignDoc, Item } from '#lib/doc/types.ts';
+import type { ImageCache } from '../render/imageCache.ts';
+import {
+  createItemNode,
+  itemAttrs,
+  itemOf,
+  type Group,
+  type ItemNodes,
+  type Layer,
+  type Shape,
+  type Stage
+} from '../render/items.ts';
+import { createMarks, type Marks } from '../render/marks.ts';
+import {
+  createTransformer,
+  limitFrame,
+  minimumFrame,
+  scalesEvenlyOnly,
+  setAnchors
+} from '../render/transformer.ts';
+import type { EditorStore } from '../store.svelte.ts';
+
+/** How far the pointer goes, in CSS pixels, before a press becomes a drag. */
+const DRAG_DISTANCE = 3;
+
+type Press = {
+  kind: 'press';
+  from: Point;
+  shift: boolean;
+  alt: boolean;
+  /** The items under the pointer, the front one first. */
+  hits: Item[];
+  /** The selection before the press. */
+  before: readonly string[];
+};
+
+type Gesture =
+  | Press
+  | {
+      kind: 'move';
+      from: Point;
+      nodes: Shape[];
+      /** What stays in place while a copy is dragged. */
+      ghosts: Shape[];
+      copy: boolean;
+      by: Point;
+    }
+  | { kind: 'marquee'; from: Point; base: readonly string[] }
+  | {
+      kind: 'transform';
+      nodes: Shape[];
+      rotate: boolean;
+      anchor: string;
+      min: { minWidth: number; minHeight: number };
+      centred: boolean;
+      changed: boolean;
+    };
+
+export type SelectToolOptions = {
+  stage: Stage;
+  container: HTMLDivElement;
+  /** Holds the item nodes. */
+  group: Group;
+  overlay: Layer;
+  nodes: ItemNodes;
+  images: ImageCache;
+  store: EditorStore;
+};
+
+/** Where a node is now, which during a drag is not where the document has its item. */
+function frameOf(node: Shape): RotatedBox {
+  const { w, h } = itemOf(node);
+  return { x: node.x(), y: node.y(), w, h, rotation: node.rotation() };
+}
+
+/** One box for all of them: the item itself for one, the upright box around several. */
+function boxAround(frames: readonly RotatedBox[]): RotatedBox {
+  if (frames.length === 1) return frames[0]!;
+  const { x, y, w, h } = uniteBoxes(frames.map(rotatedBounds))!;
+  return { x: x + w / 2, y: y + h / 2, w, h, rotation: 0 };
+}
+
+/** Turns the scale that the handles gave a node into size. */
+function resize(node: Shape) {
+  const item = itemOf(node);
+  const w = item.w * Math.abs(node.scaleX());
+  const h = item.h * Math.abs(node.scaleY());
+  node.setAttrs({
+    item: { ...item, w, h },
+    width: w,
+    height: h,
+    offsetX: w / 2,
+    offsetY: h / 2,
+    scaleX: 1,
+    scaleY: 1,
+    skewX: 0,
+    skewY: 0
+  });
+}
+
+export class SelectTool {
+  private readonly stage: Stage;
+  private readonly container: HTMLDivElement;
+  private readonly group: Group;
+  private readonly nodes: ItemNodes;
+  private readonly images: ImageCache;
+  private readonly store: EditorStore;
+  private readonly overlay: Layer;
+  private readonly transformer = createTransformer();
+  private readonly listeners = new AbortController();
+  private gesture: Gesture | null = null;
+  /** The pointer of the gesture, and the document it started on. */
+  private pointerId = -1;
+  private startDoc: DesignDoc | null = null;
+  /** Where the pointer is now, in CSS pixels of the canvas. */
+  private pointer: Point = { x: 0, y: 0 };
+  /** The theme's colours, as the canvas can use them. */
+  private colors = { accent: '', onAccent: '' };
+
+  constructor(options: SelectToolOptions) {
+    ({
+      stage: this.stage,
+      container: this.container,
+      group: this.group,
+      overlay: this.overlay,
+      nodes: this.nodes,
+      images: this.images,
+      store: this.store
+    } = options);
+    this.overlay.add(
+      createMarks(() => this.marks()),
+      this.transformer
+    );
+    this.listenToHandles();
+    this.listenToPointer();
+    this.listenToTheme();
+  }
+
+  /** Puts the handles where the selection now is. Called when anything that they follow changed. */
+  refresh() {
+    const { store, gesture } = this;
+    // Something else changed the design in the middle of a drag, such as an undo.
+    if (gesture && store.doc !== this.startDoc) this.cancel();
+    if (this.gesture?.kind === 'move' || this.gesture?.kind === 'transform') return;
+
+    const nodes = store.tool === 'select' ? this.selectedNodes().filter(this.movable) : [];
+    const items = nodes.map(itemOf);
+    setAnchors(this.transformer, items);
+    this.transformer.nodes(nodes);
+    this.readColors();
+    this.transformer.setAttrs({
+      borderStroke: this.colors.accent,
+      anchorStroke: this.colors.accent
+    });
+    this.overlay.batchDraw();
+  }
+
+  /** Puts back what a drag has changed so far. */
+  cancel() {
+    const { gesture } = this;
+    if (!gesture) return;
+    this.gesture = null;
+    if (gesture.kind === 'transform') {
+      this.transformer.stopTransform();
+      this.restore(gesture.nodes);
+    } else if (gesture.kind === 'move') {
+      this.restore(gesture.nodes, gesture.ghosts);
+    } else if (this.store.doc === this.startDoc) {
+      // Otherwise an undo has set the selection, and that one stays.
+      this.store.selection = gesture.kind === 'press' ? gesture.before : gesture.base;
+    }
+    this.finish();
+  }
+
+  destroy() {
+    this.listeners.abort();
+    this.gesture = null;
+    this.store.live = null;
+    this.transformer.destroy();
+  }
+
+  /** A variable holds `light-dark(…)`, so a property has to resolve it. Neither one paints here. */
+  private readColors() {
+    const { style } = this.container;
+    style.color = 'var(--accent)';
+    style.outlineColor = 'var(--on-accent)';
+    const computed = getComputedStyle(this.container);
+    this.colors = { accent: computed.color, onAccent: computed.outlineColor };
+  }
+
+  private selectedNodes() {
+    const { nodes, store } = this;
+    const selected = new Set(store.selection);
+    return store.doc.items
+      .filter((item) => selected.has(item.id))
+      .map((item) => nodes.get(item.id))
+      .filter((node) => node !== undefined);
+  }
+
+  private movable = (node: Shape) => canTransform(itemOf(node)) && itemOf(node).visible;
+
+  /** A point of the canvas, as one of the design. */
+  private toDesign({ x, y }: Point): Point {
+    const zoom = this.stage.scaleX();
+    return { x: (x - this.stage.x()) / zoom, y: (y - this.stage.y()) / zoom };
+  }
+
+  private toCanvas(event: { clientX: number; clientY: number }): Point {
+    const box = this.container.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  private listenToPointer() {
+    const { signal } = this.listeners;
+
+    this.container.addEventListener('pointerdown', (event) => this.down(event), { signal });
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        if (event.pointerId === this.pointerId) this.move(event);
+      },
+      { signal }
+    );
+    window.addEventListener(
+      'pointerup',
+      (event) => {
+        if (event.pointerId === this.pointerId) this.up();
+      },
+      { signal }
+    );
+    window.addEventListener(
+      'pointercancel',
+      (event) => {
+        if (event.pointerId === this.pointerId) this.cancel();
+      },
+      { signal }
+    );
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape' || !this.gesture) return;
+        // Escape is for the drag alone: nothing else closes or deselects.
+        event.preventDefault();
+        event.stopPropagation();
+        this.cancel();
+      },
+      { capture: true, signal }
+    );
+  }
+
+  /** The canvas keeps the colours that it was given, so a change of theme gives them again. */
+  private listenToTheme() {
+    const { signal } = this.listeners;
+    const redraw = () => this.refresh();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw, { signal });
+    const observer = new MutationObserver(redraw);
+    observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    signal.addEventListener('abort', () => observer.disconnect());
+  }
+
+  private down(event: PointerEvent) {
+    if (event.button !== 0 || this.gesture || this.store.tool !== 'select') return;
+    const { store } = this;
+    const from = this.toCanvas(event);
+    // A press on a handle is for the handles, which hear of it only after this: Konva listens to
+    // mouse and touch events, and those follow the pointer event.
+    if (this.transformer.isTransforming() || this.overlay.getIntersection(from)) {
+      // Followed for the label beside it, and in case the drag is cancelled.
+      this.pointerId = event.pointerId;
+      return;
+    }
+    const hits = itemsAt(store.doc, this.toDesign(from));
+    const before = store.selection;
+    const { shiftKey: shift, altKey: alt } = event;
+    this.gesture = { kind: 'press', from, shift, alt, hits, before };
+    this.pointerId = event.pointerId;
+    this.startDoc = store.doc;
+    this.pointer = from;
+    // Selected at once, so that it can be dragged. With Shift or Alt the release decides.
+    if (!shift && !alt && !hits.some((item) => before.includes(item.id))) {
+      store.selection = hits.slice(0, 1).map((item) => item.id);
+    }
+  }
+
+  private move(event: PointerEvent) {
+    const { gesture } = this;
+    if (!gesture) return;
+    this.pointer = this.toCanvas(event);
+    if (gesture.kind === 'press') {
+      const { from } = gesture;
+      const far = Math.hypot(this.pointer.x - from.x, this.pointer.y - from.y) >= DRAG_DISTANCE;
+      if (far) this.startDrag(gesture);
+    }
+    if (this.gesture?.kind === 'move') this.drag(this.gesture, event.shiftKey);
+    else if (this.gesture?.kind === 'marquee') this.sweep(this.gesture);
+  }
+
+  private startDrag(press: Press) {
+    const { store } = this;
+    const { from, hits, shift, alt } = press;
+    if (hits.length === 0) {
+      const base = shift ? press.before : [];
+      this.gesture = { kind: 'marquee', from, base };
+      return;
+    }
+    // What is dragged joins the selection, if no selected item is under the pointer.
+    if (!hits.some((item) => store.selection.includes(item.id))) {
+      const id = hits[0]!.id;
+      store.selection = shift ? [...store.selection, id] : [id];
+    }
+    const nodes = this.selectedNodes().filter(this.movable);
+    if (nodes.length === 0) {
+      this.gesture = null;
+      return;
+    }
+    // Following many nodes while they move is slow, so the handles step aside.
+    this.transformer.nodes([]);
+    const ghosts = alt
+      ? nodes.map((node) => {
+          const ghost = createItemNode(itemOf(node), this.images);
+          this.group.add(ghost);
+          ghost.zIndex(node.zIndex());
+          return ghost;
+        })
+      : [];
+    this.gesture = { kind: 'move', from, nodes, ghosts, copy: alt, by: { x: 0, y: 0 } };
+  }
+
+  private drag(gesture: Extract<Gesture, { kind: 'move' }>, oneAxis: boolean) {
+    const from = this.toDesign(gesture.from);
+    const to = this.toDesign(this.pointer);
+    const by = { x: to.x - from.x, y: to.y - from.y };
+    if (oneAxis) by[Math.abs(by.x) > Math.abs(by.y) ? 'y' : 'x'] = 0;
+    gesture.by = by;
+    for (const node of gesture.nodes) {
+      const item = itemOf(node);
+      node.position({ x: item.x + by.x, y: item.y + by.y });
+    }
+    this.report('move', gesture.nodes);
+    this.stage.batchDraw();
+  }
+
+  private sweep({ from, base }: Extract<Gesture, { kind: 'marquee' }>) {
+    const a = this.toDesign(from);
+    const b = this.toDesign(this.pointer);
+    const box: Box = {
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      w: Math.abs(b.x - a.x),
+      h: Math.abs(b.y - a.y)
+    };
+    const touched = itemsTouching(this.store.doc, box).map((item) => item.id);
+    this.store.selection = [...base, ...touched.filter((id) => !base.includes(id))];
+    this.store.live = {
+      kind: 'marquee',
+      x: box.x + box.w / 2,
+      y: box.y + box.h / 2,
+      w: box.w,
+      h: box.h,
+      rotation: 0,
+      pointer: this.pointer
+    };
+    this.overlay.batchDraw();
+  }
+
+  private up() {
+    const { gesture } = this;
+    if (!gesture || gesture.kind === 'transform') return;
+    this.gesture = null;
+    if (gesture.kind === 'press') this.click(gesture);
+    else if (gesture.kind === 'move') this.drop(gesture);
+    this.finish();
+  }
+
+  private click({ hits, shift, alt }: Press) {
+    const { store } = this;
+    const top = hits[0];
+    if (shift) {
+      if (!top) return;
+      store.selection = store.selection.includes(top.id)
+        ? store.selection.filter((id) => id !== top.id)
+        : [...store.selection, top.id];
+    } else if (alt) {
+      // One deeper than what is selected here, and from the back to the front again.
+      const at = hits.findIndex((item) => store.selection.includes(item.id));
+      const next = hits[(at + 1) % hits.length];
+      store.selection = next ? [next.id] : [];
+    } else {
+      store.selection = top ? [top.id] : [];
+      if (top?.kind === 'photo' && top.content) this.images.retry(top.content.assetId);
+    }
+  }
+
+  private drop({ nodes, ghosts, copy, by }: Extract<Gesture, { kind: 'move' }>) {
+    const { store } = this;
+    const ids = nodes.map((node) => itemOf(node).id);
+    this.restore(nodes, ghosts);
+    if (!copy) {
+      store.commit('Move', (doc) => moveItems(doc, ids, by.x, by.y));
+      return;
+    }
+    let copies: string[] = [];
+    store.commit('Duplicate', (doc) => {
+      const result = duplicateItems(doc, ids, (item) => ({ x: item.x + by.x, y: item.y + by.y }));
+      copies = result.ids;
+      return result.doc;
+    });
+    store.selection = copies;
+  }
+
+  /** Back to what the document says. */
+  private restore(nodes: readonly Shape[], ghosts: readonly Shape[] = []) {
+    for (const ghost of ghosts) ghost.destroy();
+    for (const node of nodes) {
+      const item = this.store.doc.items.find(({ id }) => id === itemOf(node).id);
+      if (item) node.setAttrs(itemAttrs(item));
+    }
+    this.stage.batchDraw();
+  }
+
+  /** After any gesture. */
+  private finish() {
+    this.pointerId = -1;
+    this.store.live = null;
+    // The box of several items would otherwise stay turned, or the wrong size.
+    this.transformer.nodes([]);
+    this.refresh();
+  }
+
+  private report(kind: 'move' | 'resize' | 'rotate', nodes: readonly Shape[]) {
+    const box = boxAround(nodes.map(frameOf));
+    // Several items turn as one, so the angle is that of their box.
+    if (kind === 'rotate') box.rotation = normalizeAngle(this.transformer.rotation());
+    this.store.live = { ...box, kind, pointer: this.pointer };
+  }
+
+  private listenToHandles() {
+    const { transformer } = this;
+
+    transformer.on('transformstart', () => {
+      const nodes = transformer.nodes() as Shape[];
+      const items = nodes.map(itemOf);
+      const anchor = transformer.getActiveAnchor()!;
+      const rotate = anchor === 'rotater';
+      // With `none` a corner always keeps the ratio. A rotation still snaps with `inverted`.
+      transformer.shiftBehavior(!rotate && scalesEvenlyOnly(items) ? 'none' : 'inverted');
+      this.gesture = {
+        kind: 'transform',
+        nodes,
+        rotate,
+        anchor,
+        min: minimumFrame({ width: transformer.width(), height: transformer.height() }, items),
+        centred: false,
+        changed: false
+      };
+      this.startDoc = this.store.doc;
+      const position = this.stage.getPointerPosition();
+      if (position) this.pointer = position;
+    });
+
+    // Called before each step, with the only look at the keys that the handles give.
+    transformer.anchorDragBoundFunc((_, next, event) => {
+      if (this.gesture?.kind === 'transform') this.gesture.centred = event.altKey;
+      return next;
+    });
+
+    transformer.limit = (old, next) => {
+      const { gesture } = this;
+      if (gesture?.kind !== 'transform' || gesture.rotate) return next;
+      return limitFrame(old, next, {
+        ...gesture.min,
+        anchor: gesture.anchor,
+        centred: gesture.centred
+      });
+    };
+
+    // Once for each node. A resize changes the frame and not the photo.
+    let queued = false;
+    transformer.on('transform', ({ target }) => {
+      const { gesture } = this;
+      if (gesture?.kind !== 'transform') return;
+      gesture.changed = true;
+      const node = target as Shape;
+      // A rotation changes no size, whatever rounding leaves in the scale.
+      if (gesture.rotate) node.setAttrs({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 });
+      else resize(node);
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (this.gesture !== gesture) return;
+        // The handles skip a layout that looks unchanged, even after one of them was moved.
+        transformer.forceUpdate();
+        this.report(gesture.rotate ? 'rotate' : 'resize', gesture.nodes);
+      });
+    });
+
+    transformer.on('transformend', () => {
+      const { gesture, store } = this;
+      // Cancelled, if there is no gesture any more.
+      if (gesture?.kind !== 'transform') return;
+      this.gesture = null;
+      const frames = new Map(gesture.nodes.map((node) => [itemOf(node).id, frameOf(node)]));
+      this.restore(gesture.nodes);
+      if (gesture.changed) {
+        store.commit(gesture.rotate ? 'Rotate' : 'Resize', (doc) =>
+          updateItems(doc, [...frames.keys()], (item) => frames.get(item.id)!)
+        );
+      }
+      // The handles are still in the middle of ending.
+      queueMicrotask(() => {
+        if (!this.listeners.signal.aborted && !this.gesture) this.finish();
+      });
+    });
+  }
+
+  /** Outlines where the handles do not show one, locks and the selection rectangle. */
+  private marks(): Marks | null {
+    const { store, gesture } = this;
+    if (store.tool !== 'select') return null;
+    const nodes = this.selectedNodes().filter((node) => itemOf(node).visible);
+    const outlineAll = nodes.length > 1 || gesture?.kind === 'move';
+    return {
+      items: nodes.map((node) => {
+        const locked = itemOf(node).lock !== 'none';
+        return { frame: frameOf(node), outline: outlineAll || locked, locked };
+      }),
+      marquee: store.live?.kind === 'marquee' ? store.live : null,
+      color: this.colors.accent,
+      ink: this.colors.onAccent
+    };
+  }
+}

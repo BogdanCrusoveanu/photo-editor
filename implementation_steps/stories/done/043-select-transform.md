@@ -25,8 +25,15 @@ Items can be selected and changed directly on the canvas, the way people know fr
 
 ## Done when
 
-- [ ] Rotating to 30° and resizing from a corner keeps the opposite corner fixed within 0.5 px
-- [ ] Three selected items resize together, and one undo restores all three
-- [ ] Locked items behave as in the lock table
-- [ ] Values in the document are finite and rounded to 0.01
-- [ ] A drag with 200 items on the canvas stays smooth (over 50 frames per second on a normal laptop)
+- [x] Rotating to 30° and resizing from a corner keeps the opposite corner fixed within 0.5 px
+- [x] Three selected items resize together, and one undo restores all three
+- [x] Locked items behave as in the lock table
+- [x] Values in the document are finite and rounded to 0.01
+- [x] A drag with 200 items on the canvas stays smooth (over 50 frames per second on a normal laptop)
+
+## Notes
+
+- Click, rectangle and move are worked out by the tool itself; `Konva.Transformer` only resizes and rotates.
+- Several items with any of them turned get corner handles only: a side or free resize would skew them.
+- An item wholly outside the design shape cannot be selected on the canvas, only with undo or the layers panel.
+- `render/testStage.ts` gives tests a Konva stage without a browser, for this tool and the next ones.
