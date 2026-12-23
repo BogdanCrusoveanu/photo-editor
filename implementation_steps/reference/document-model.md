@@ -103,7 +103,8 @@ const x = (frameW - w) / 2 + panX * Math.abs(w - frameW) / 2;    // pan -1..1
 const y = (frameH - h) / 2 + panY * Math.abs(h - frameH) / 2;
 ```
 
-With `cover` a frame can never show a gap, and pan keeps its meaning when the frame is resized.
+With `cover` a frame can never show a gap, and pan keeps its meaning when the frame is resized. `movePlacement` goes the
+other way, from a drag or a zoom at a point to zoom and pan. Pan stays as it is on an axis where the photo has no room.
 
 Frame 200 × 200, image 400 × 200:
 
@@ -120,11 +121,12 @@ Frame 200 × 200, image 400 × 200:
 |---|---|---|---|
 | Select on the canvas | yes | yes | no, only in the layers panel |
 | Move, resize, rotate, align, nudge | yes | no | no |
-| Change photo, fit, colour, text, opacity | yes | yes | no |
+| Change photo, fit, shape, colour, text, opacity | yes | yes | no |
 | Reorder, rename, hide | yes | yes | yes |
 | Delete, cut | yes | no | no |
 | Unlock | – | yes | yes |
 
+Square and Circle resize a frame that is not square, so with `position` such a frame does not take them.
 Check locks in `ops.ts`, not in the interface, so no route around them exists.
 When a selection mixes locked and unlocked items, the action applies to the unlocked ones.
 

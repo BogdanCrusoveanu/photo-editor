@@ -15,15 +15,17 @@
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
+  import AdjustBar from './AdjustBar.svelte';
   import { PHOTO_DRAG, PhotoAdder } from './addPhotos.svelte.ts';
   import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
-  import type { Shell } from './commands.ts';
+  import { selectedFrame, type Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
+  import PhotoSection from './panels/PhotoSection.svelte';
   import PhotosPanel from './panels/PhotosPanel.svelte';
   import { isDialogOpen, Keyboard } from './shortcuts.ts';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -121,7 +123,10 @@
     showShortcuts: () => (helpOpen = true),
     addPhotos: async () => photos.addFiles(await pickFiles()),
     replacePhoto: async (id) =>
-      photos.addFiles(await pickFiles({ multiple: false }), { kind: 'replace', id })
+      photos.addFiles(await pickFiles({ multiple: false }), { kind: 'replace', id }),
+    photoSize: (assetId) => canvas?.photoSize(assetId) ?? null,
+    middle: () => canvas!.middle(),
+    report: (message) => toasts.show(message)
   };
   const keyboard = new Keyboard(store, shell);
 
@@ -158,6 +163,12 @@
       waiting = false;
     }
   }
+
+  const frame = $derived(selectedFrame(store));
+  $effect(() => {
+    // A sheet covers the photo.
+    if (store.adjusting !== null) panels.sheet = null;
+  });
 
   /** The focus goes back to the button that opens the sheet, not to nowhere. */
   function closeSheet() {
@@ -201,13 +212,17 @@
 <!-- What each panel holds comes with the story that builds it. -->
 {#snippet content(panel: Panel)}
   {#if panel === 'properties'}
-    <p class="text-muted">
-      {#if store.selection.length > 0}
-        {store.selection.length} selected
-      {:else}
-        Design, {store.doc.width} × {store.doc.height} px
-      {/if}
-    </p>
+    {#if frame}
+      <PhotoSection {frame} {shell} />
+    {:else}
+      <p class="text-muted">
+        {#if store.selection.length > 0}
+          {store.selection.length} selected
+        {:else}
+          Design, {store.doc.width} × {store.doc.height} px
+        {/if}
+      </p>
+    {/if}
   {:else if panel === 'photos'}
     <PhotosPanel {library} {photos} {autosave} {shell} />
   {:else}
@@ -249,6 +264,7 @@
         />
         <UploadRings {photos} arriving={shown.arriving} />
         <FloatingBar />
+        <AdjustBar {shell} />
       </div>
       <ItemMenu bind:this={itemMenu} {shell} />
 

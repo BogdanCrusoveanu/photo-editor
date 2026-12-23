@@ -8,6 +8,10 @@ export type RotatedBox = { x: number; y: number; w: number; h: number; rotation:
 export type Unit = 'px' | 'cm' | 'mm' | 'inch';
 
 export type Placement = { fit: 'cover' | 'contain'; zoom: number; panX: number; panY: number };
+/** Width and height of a photo, in its own pixels. */
+export type PhotoSize = { width: number; height: number };
+
+export const MAX_PHOTO_ZOOM = 10;
 
 /** Where a photo is drawn in its frame, see `document-model.md § Placing a photo in its frame`. */
 export function placeImage(
@@ -25,6 +29,50 @@ export function placeImage(
   return { x, y, w, h };
 }
 
+export type PlacementChange = {
+  /** How much larger the photo gets. */
+  scale?: number;
+  /** Two points of the frame's box: what was under `from` comes to be under `to`. */
+  from?: Point;
+  to?: Point;
+};
+
+/**
+ * Zooms a photo and moves it in its frame, both as far as they go. Without points it zooms around the
+ * middle of the frame.
+ */
+export function movePlacement(
+  frameW: number,
+  frameH: number,
+  { width, height }: PhotoSize,
+  placement: Placement,
+  { scale = 1, from = { x: frameW / 2, y: frameH / 2 }, to = from }: PlacementChange
+): Placement {
+  const zoom = clamp(roundTo(placement.zoom * scale, 4), 1, MAX_PHOTO_ZOOM);
+  const grown = zoom / placement.zoom;
+  const before = placeImage(frameW, frameH, width, height, placement);
+
+  const pan = (was: number, start: number, end: number, frame: number, size: number) => {
+    const room = Math.abs(size - frame) / 2;
+    // It cannot move, so a new value would only show later, when the frame gets another ratio.
+    if (room < 0.005) return was;
+    const edge = end - start * grown;
+    return clamp(roundTo((edge - (frame - size) / 2) / room, 6), -1, 1);
+  };
+  return {
+    fit: placement.fit,
+    zoom,
+    panX: pan(placement.panX, from.x - before.x, to.x, frameW, before.w * grown),
+    panY: pan(placement.panY, from.y - before.y, to.y, frameH, before.h * grown)
+  };
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Never -0. */
+const roundTo = (value: number, digits: number) =>
+  Math.round(value * 10 ** digits) / 10 ** digits || 0;
+
 export function rotatePoint(point: Point, centre: Point, degrees: number): Point {
   const angle = (degrees * Math.PI) / 180;
   const cos = Math.cos(angle);
@@ -39,6 +87,17 @@ export function cornerPoints(box: RotatedBox): [Point, Point, Point, Point] {
   const at = (sx: number, sy: number) =>
     rotatePoint({ x: box.x + (sx * box.w) / 2, y: box.y + (sy * box.h) / 2 }, box, box.rotation);
   return [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+}
+
+/** A point of the design, in the box from (0, 0) to (w, h) that an item is drawn into. */
+export function toItemBox(
+  item: RotatedBox & { flipX: boolean; flipY: boolean },
+  point: Point
+): Point {
+  const upright = rotatePoint(point, item, -item.rotation);
+  const x = upright.x - (item.x - item.w / 2);
+  const y = upright.y - (item.y - item.h / 2);
+  return { x: item.flipX ? item.w - x : x, y: item.flipY ? item.h - y : y };
 }
 
 /** The upright box around a turned one. */

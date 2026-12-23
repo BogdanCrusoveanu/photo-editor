@@ -1,6 +1,6 @@
 // What a point or a rectangle on the canvas picks, see `document-model.md § Lock rules`.
 
-import { cornerPoints, rotatePoint, type Box, type Point } from './geometry.ts';
+import { cornerPoints, toItemBox, type Box, type Point } from './geometry.ts';
 import { canSelectOnCanvas } from './ops.ts';
 import { outlinePoints, pointInShape } from './shapes.ts';
 import type { DesignDoc, Item } from './types.ts';
@@ -9,13 +9,14 @@ const pickable = (item: Item) => item.visible && canSelectOnCanvas(item);
 
 /** Whether the point is on the item's shape. Text is hit anywhere in its box. */
 function covers(item: Item, point: Point) {
-  const local = rotatePoint(point, item, -item.rotation);
-  let px = local.x - (item.x - item.w / 2);
-  let py = local.y - (item.y - item.h / 2);
-  if (item.flipX) px = item.w - px;
-  if (item.flipY) py = item.h - py;
+  const { x, y } = toItemBox(item, point);
   const shape = item.kind === 'text' ? ({ kind: 'rect', radius: 0 } as const) : item.shape;
-  return pointInShape(shape, item.w, item.h, px, py);
+  return pointInShape(shape, item.w, item.h, x, y);
+}
+
+/** Whether the item shows at a point of the design, if nothing is in front of it. */
+export function showsAt({ width, height, shape }: DesignDoc, item: Item, point: Point): boolean {
+  return pointInShape(shape, width, height, point.x, point.y) && covers(item, point);
 }
 
 /** The items under a point of the design, the front one first. */

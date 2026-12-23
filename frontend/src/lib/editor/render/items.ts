@@ -38,7 +38,7 @@ export function itemAttrs(item: Item) {
 export function createItemNode(item: Item, images: ImageSource): Shape {
   return new Shape({
     ...itemAttrs(item),
-    sceneFunc: (ctx, node) => drawItem(ctx._context, itemOf(node), images),
+    sceneFunc: (ctx, node) => drawItem(ctx._context, itemOf(node), images, true),
     hitFunc: (ctx, node) => {
       const current = itemOf(node);
       ctx.save();

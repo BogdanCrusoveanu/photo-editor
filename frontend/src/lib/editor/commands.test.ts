@@ -17,6 +17,9 @@ const open = () =>
     })
   );
 
+/** For commands that ask nothing of the editor around the store. */
+const noShell = {} as Shell;
+
 const order = (store: EditorStore) => store.doc.items.map((item) => item.id).join('');
 
 test('every command is listed under its id', () => {
@@ -102,7 +105,7 @@ test.each([
   expect(commands[name].isEnabled(store)).toBe(false);
   store.selection = ['a', 'b'];
   expect(commands[name].isEnabled(store)).toBe(true);
-  commands[name].run(store);
+  commands[name].run(store, noShell);
   expect(store.doc.items[0]).toEqual({ ...before[0]!, x: before[0]!.x + dx, y: before[0]!.y + dy });
   expect(store.doc.items.slice(1)).toEqual(before.slice(1));
   expect(store.undoLabel).toBe('Move');
@@ -150,6 +153,95 @@ describe('one selected photo', () => {
   });
 });
 
+describe('a photo in its frame', () => {
+  const content = { assetId: 'x', fit: 'cover', zoom: 2, panX: 0.5, panY: 0 } as const;
+  const openPhoto = (more: Partial<PhotoItem> = {}) => {
+    const photo = createPhoto({ id: 'p', x: 300, y: 300, w: 200, h: 200, content, ...more });
+    const store = new EditorStore(createDoc({ width: 800, height: 600, items: [photo] }));
+    store.selection = ['p'];
+    return { store, item: () => store.doc.items[0] as PhotoItem };
+  };
+  const shellWith = (size: { width: number; height: number } | null) => {
+    const report = vi.fn();
+    return { report, shell: { photoSize: () => size, report } as unknown as Shell };
+  };
+
+  test('fills or fits, and goes back to the middle', () => {
+    const { store, item } = openPhoto({ lock: 'position' });
+    commands.fitInFrame.run(store);
+    expect(item().content).toEqual({ ...content, fit: 'contain' });
+    // Two choices: the one that is on stays a button.
+    expect(commands.fitInFrame.isEnabled(store)).toBe(true);
+    commands.resetPosition.run(store);
+    expect(item().content).toEqual({ ...content, fit: 'contain', zoom: 1, panX: 0 });
+    expect(commands.resetPosition.isEnabled(store)).toBe(false);
+    commands.fillFrame.run(store);
+    expect(item().content!.fit).toBe('cover');
+    for (const label of ['Fill', 'Reset position', 'Fit']) {
+      expect(store.undoLabel).toBe(label);
+      store.undo();
+    }
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('can give the frame its ratio, when it is loaded and the frame is free', () => {
+    const { store, item } = openPhoto();
+    const waiting = shellWith(null);
+    commands.matchRatio.run(store, waiting.shell);
+    expect(waiting.report).toHaveBeenCalledOnce();
+    expect(store.canUndo).toBe(false);
+    commands.matchRatio.run(store, shellWith({ width: 400, height: 100 }).shell);
+    expect(item()).toMatchObject({ x: 300, y: 300, w: 200, h: 50, content: { zoom: 1, panX: 0 } });
+    expect(commands.matchRatio.isEnabled(openPhoto({ lock: 'position' }).store)).toBe(false);
+  });
+
+  test('needs a photo that can be changed', () => {
+    const names = [
+      'adjustPhoto',
+      'fillFrame',
+      'fitInFrame',
+      'resetPosition',
+      'matchRatio'
+    ] as const;
+    const enabled = (more: Partial<PhotoItem>) =>
+      names.filter((name) => commands[name].isEnabled(openPhoto(more).store));
+    expect(enabled({})).toEqual(names);
+    expect(enabled({ lock: 'position' })).toEqual(names.slice(0, 4));
+    expect(enabled({ lock: 'all' })).toEqual([]);
+    expect(enabled({ content: null })).toEqual([]);
+    expect(enabled({ visible: false })).not.toContain('adjustPhoto');
+  });
+
+  test('is adjusted with the select tool, and the arrows then move it and not the frame', () => {
+    const { store, item } = openPhoto({ lock: 'position' });
+    const { shell } = shellWith({ width: 200, height: 200 });
+    store.tool = 'hand';
+    commands.adjustPhoto.run(store);
+    expect([store.tool, store.adjusting]).toEqual(['select', 'p']);
+    expect(commands.nudgeRight.isEnabled(store)).toBe(true);
+    commands.nudgeRight.run(store, shell);
+    commands.nudgeRightFar.run(store, shell);
+    // There are 100 px on each side of the middle.
+    expect(item()).toMatchObject({ x: 300, y: 300, content: { panX: 0.61 } });
+    commands.resetPosition.run(store);
+    expect(store.adjusting).toBe('p');
+    commands.cancelAdjust.run(store);
+    expect(item().content).toEqual(content);
+    expect(commands.cancelAdjust.isEnabled(store)).toBe(false);
+  });
+});
+
+test('an empty frame is added in the middle of the view, and is selected', () => {
+  const store = open();
+  const shell = { middle: () => ({ x: 400, y: 500 }) } as unknown as Shell;
+  commands.addFrame.run(store, shell);
+  const frame = store.doc.items.at(-1)!;
+  expect(frame).toMatchObject({ kind: 'photo', x: 400, y: 500, content: null });
+  expect(store.selection).toEqual([frame.id]);
+  store.undo();
+  expect(store.canUndo).toBe(false);
+});
+
 test('the tools are chosen, but not in the middle of a drag', () => {
   const store = open();
   commands.handTool.run(store);
@@ -171,7 +263,10 @@ test('zoom, fit, save and help are asked of the editor around the store', () => 
     save: vi.fn(),
     showShortcuts: vi.fn(),
     addPhotos: vi.fn(),
-    replacePhoto: vi.fn()
+    replacePhoto: vi.fn(),
+    photoSize: vi.fn(),
+    middle: vi.fn(),
+    report: vi.fn()
   };
   const names = [
     'zoomIn',

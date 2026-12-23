@@ -68,6 +68,21 @@ describe('drawItem', () => {
   });
 });
 
+describe('an empty frame', () => {
+  const words = (hints: boolean) => {
+    const { ctx } = recorder();
+    const said: string[] = [];
+    (ctx as { fillText: unknown }).fillText = (text: string) => said.push(text);
+    drawItem(ctx, createPhoto({ w: 200, h: 200 }), ready, hints);
+    return said;
+  };
+
+  test('asks for a photo in the editor, and not in what is exported', () => {
+    expect(words(true)).toEqual(['Add a photo']);
+    expect(words(false)).toEqual([]);
+  });
+});
+
 describe('paintFill', () => {
   test('reads the angle as CSS does', () => {
     const { ctx, calls } = recorder();

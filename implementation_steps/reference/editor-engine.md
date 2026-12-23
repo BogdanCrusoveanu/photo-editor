@@ -14,7 +14,10 @@ live = $state.raw<Live | null>(null);         // only during a drag or pinch: ki
 
 commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
 begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void     // plus isChanging, in between
+finish(): void                        // ends a change that is still open, under the label given to `begin`
 undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoLabel
+adjustPhoto(id): void                 // plus adjusting: the id of that photo, or null
+change(label, edit): void             // a part of adjusting a photo while that is open, a step of its own otherwise
 rewrite(edit): void                   // every state there is, without an undo step
 reachable: DesignDoc[]                // the design, and all that undo, redo or cancel can bring back
 ```
@@ -24,7 +27,9 @@ reachable: DesignDoc[]                // the design, and all that undo, redo or 
 - `history.ts` is plain TypeScript: a `past` and a `future` list of `{ doc, selection, label }`, 200 entries at most.
 - One user action is one entry. A drag, a slider move or a colour pick uses `begin`, many `preview` calls (each edit starts
   from the document at `begin`), then `end`. Escape calls `cancel`.
-- `begin`, `commit`, `undo` and `redo` first end a change that is still open, under the label given to `begin`.
+- `begin`, `commit`, `undo` and `redo` first `finish` a change that is still open. `undo` then takes it back at once.
+- `sliding(store, label, edit)` in `lib/editor/sliding.ts` gives a slider its events, as one step.
+  `edit` gets the design from before the slide, and reads the old values from there, not from the component.
 - An edit that returns the same document adds no entry. A new edit clears `future`.
 - `coalesce`: calls with the same key within 600 ms share one entry (arrow-key nudges, typing in a number field).
 - Undo restores document and selection. It never changes zoom, tool or saved state on the server.
@@ -42,7 +47,8 @@ reachable: DesignDoc[]                // the design, and all that undo, redo or 
 - `conflict` is set when the design was changed or deleted elsewhere. Nothing is saved until the user has chosen.
 - A 409 after a lost answer can come from our own earlier save. It is ours only if the server has the very next revision
   with a document that we sent and got no answer for. Anything else is a conflict.
-- `saveNow()` resolves to whether the server has everything. Await it before doing something with the saved design.
+- `saveNow()` resolves to whether the server has everything. Await it before doing something with the saved design. It
+  first finishes adjusting a photo, which would otherwise hold up saving for as long as it is open.
 
 ## Canvas
 
@@ -51,7 +57,7 @@ Konva stage filling the work area, with four layers:
 1. `underlay`: the checkerboard behind a transparent background. Never exported.
 2. `content`: one group whose `clipFunc` is the design shape. It holds the background and all items.
 3. `outline`: design edge. The grey area around the design is the CSS background of the canvas.
-4. `overlay`: selection handles, guides, marquee. Never exported.
+4. `overlay`: selection handles, guides, marquee, and a photo that is adjusted. Never exported.
 
 Zoom and pan are the stage's scale and position: `view.x` and `view.y` are where the design's top left corner is, in CSS
 pixels of the canvas. Zoom range 5% to 1600%.
@@ -60,6 +66,7 @@ pixels of the canvas. Zoom range 5% to 1600%.
 
 - Each item is one `Konva.Shape` with `x, y` at the centre, `offsetX = w / 2`, `offsetY = h / 2` and `rotation`.
 - Its `sceneFunc` calls `drawItem(ctx, item, images)`, a plain function on a 2D context. Its `hitFunc` traces the shape path.
+- `drawItem` has a last parameter `hints`, for words like "Add a photo" in an empty frame. Only the screen sets it.
 - The content layer does not listen. What a pointer hits is worked out from the document, in `lib/doc/pick.ts`.
 - `syncItems(previousDoc, nextDoc)` compares items by reference and updates only the changed ones, then the order.
 - During a drag only the nodes move: by `lib/editor/tools/select.ts`, or by the `Konva.Transformer` for size and rotation.
@@ -74,10 +81,22 @@ pixels of the canvas. Zoom range 5% to 1600%.
 - `tools/gestures.ts` says what touches mean. `Recognizer` has no clock and no timer, so tests feed it recorded lists.
   `TouchGestures` connects it to an element, and `wheelGesture` reads the wheel and the trackpad. Safari's own pinch
   events (`gesturestart` and so on) are read in `StageController.listenToTrackpad`.
-- `StageController.touched` decides who gets a gesture: the select tool, the view, undo and redo, or the item menu.
+- `StageController.touched` decides who gets a gesture: the select tool, the view, undo and redo, or the item menu. It
+  does so when the gesture starts. What changes on the way, such as the tool, counts for the next one.
 - `SelectTool` listens to mouse and pen itself. Touches reach it only as gestures, except on the handles, which are Konva's.
-- A double tap on a photo sets `store.mode` to `adjustPhoto`, if its frame is not empty and the taps left it selected.
+- A double tap on a photo calls `store.adjustPhoto`, if its frame is not empty and the taps left it selected. From then
+  on `touched` hands all gestures but the taps of several fingers to `tools/adjustPhoto.ts`.
 - `ItemMenu.svelte` is the menu for a right-click and a long press. New item commands get an entry there.
+
+## Adjusting a photo in its frame
+
+- It is one open change, from `store.adjustPhoto(id)` to `end` or `cancel`. Whatever ends the change ends the mode:
+  undo, a `commit` from elsewhere, selecting something else, saving. Only `store.change` and `sliding` edit the photo
+  without ending it, so controls for a photo use these two.
+- `tools/adjustPhoto.ts` has the pointer, the wheel and the fingers. `movePhoto` in `lib/doc/photos.ts` turns two points
+  of the design into zoom and pan, always from the document at the start of the gesture.
+- `render/adjustView.ts` draws the dimmed design, the photo at 35% and the frame on the overlay. The node of the item is
+  hidden meanwhile. The hand tool still moves the view.
 
 ## Images
 
@@ -86,7 +105,7 @@ when ready. While loading, draw a light grey frame. If loading fails, draw the f
 Browsers apply EXIF orientation when drawing, which matches the width and height the server stores.
 
 `imageOf` is asked first, for photos that need no loading: those that were added from a file, for as long as the design or
-undo can show them.
+undo can show them. `sizeOf(assetId)` is the size of a loaded photo; commands get it as `shell.photoSize`.
 
 ## Adding photos
 
@@ -113,5 +132,5 @@ returns a canvas. Screen, export and thumbnails share this path, so never draw a
 4. Its keys go into the table in `lib/editor/shortcuts.ts`. The help dialog follows by itself; tooltips and menus show
    `keysOf(id)`.
 
-`run(store, shell)` gets what lies outside the store from `shell`: zoom, fit, save, help, choosing photos. `EditorShell`
-makes it.
+`run(store, shell)` gets what lies outside the store from `shell`: zoom, fit, save, help, choosing photos, the size
+of a photo, the middle of the view, messages. `EditorShell` makes it.

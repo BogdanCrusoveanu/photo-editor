@@ -104,6 +104,8 @@ export class Autosave {
     this.paused = false;
     this.failures = 0;
     this.reported = '';
+    // It stays open for as long as the user likes, and would keep everything from being saved.
+    if (this.store.adjusting !== null) this.store.finish();
     while (this.dirty) {
       if (this.store.isChanging) {
         // As soon as the change ends.

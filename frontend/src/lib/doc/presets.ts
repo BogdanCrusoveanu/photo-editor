@@ -1,4 +1,5 @@
-// What a new design can start as: the shapes, the units for its size, and ready-made sizes.
+// What a new design can start as: the shapes, the units for its size, and ready-made sizes. The frame
+// of a photo can have the same shapes.
 
 import type { ShapeSpec } from './types.ts';
 
@@ -53,6 +54,22 @@ export const SHAPES: readonly ShapeChoice[] = [
 
 export function shapeChoice(id: ShapeId): ShapeChoice {
   return SHAPES.find((choice) => choice.id === id)!;
+}
+
+/**
+ * What a frame with this shape and size can be called, the most exact name first: a square is also a
+ * rectangle. A polygon that is neither a triangle nor a hexagon has no name.
+ */
+export function shapeNames({ shape, w, h }: { shape: ShapeSpec; w: number; h: number }): ShapeId[] {
+  const fits = ({ shape: named, oneSide }: ShapeChoice) => {
+    if (oneSide && w !== h) return false;
+    if (named.kind === 'rect' && shape.kind === 'rect') {
+      return named.radius > 0 === shape.radius > 0;
+    }
+    if (named.kind === 'polygon' && shape.kind === 'polygon') return named.sides === shape.sides;
+    return named.kind === shape.kind;
+  };
+  return SHAPES.filter(fits).map(({ id }) => id);
 }
 
 export type Preset = {

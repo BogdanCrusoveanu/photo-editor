@@ -1,13 +1,23 @@
-// The edits that put photos into a design. `updateItems` checks the locks.
+// The edits that put photos into a design and fit them into their frames. `updateItems` checks the
+// locks.
 
 import { createPhoto } from './create.ts';
-import type { Point } from './geometry.ts';
-import { addItems, canTransform, round, updateItems } from './ops.ts';
+import {
+  MAX_PHOTO_ZOOM,
+  movePlacement,
+  placeImage,
+  toItemBox,
+  type PhotoSize,
+  type PlacementChange,
+  type Point
+} from './geometry.ts';
+import { addItems, canTransform, round, updateItems, type ItemPatch } from './ops.ts';
+import type { ShapeChoice } from './presets.ts';
 import { pointInShape } from './shapes.ts';
 import type { DesignDoc, PhotoItem } from './types.ts';
 
 /** What is known of a photo before it is in a design. Sizes are its own pixels. */
-export type NewPhoto = { assetId: string; name: string; width: number; height: number };
+export type NewPhoto = { assetId: string; name: string } & PhotoSize;
 
 export type Spot = {
   /** The centre of the first photo that does not fill anything, in design pixels. */
@@ -20,6 +30,8 @@ export type Spot = {
 
 /** The largest share of the design that a new photo takes on top of others. */
 const SHARE = 0.6;
+/** The side of a new empty frame, as a share of the shorter side of the design. */
+const FRAME_SHARE = 0.5;
 /** Between photos that are added together, in design pixels. */
 const STEP = 24;
 
@@ -84,13 +96,93 @@ export function addPhotos(
   return { doc: addItems(next, items), ids: [...ids, ...items.map((item) => item.id)] };
 }
 
+/** Adds a frame that waits for a photo, on top of everything. */
+export function addFrame(doc: DesignDoc, at: Point): { doc: DesignDoc; id: string } {
+  const side = round(FRAME_SHARE * Math.min(doc.width, doc.height));
+  const item = createPhoto({ ...onDesign(doc, at), w: side, h: side });
+  return { doc: addItems(doc, [item]), id: item.id };
+}
+
+/** Changes one frame, which can be empty. Any other item stays as it is. */
+const updateFrame = (doc: DesignDoc, id: string, change: (item: PhotoItem) => ItemPatch) =>
+  updateItems(doc, [id], (item) => (item.kind === 'photo' ? change(item) : {}));
+
+type Content = NonNullable<PhotoItem['content']>;
+
+/** Changes how a photo is placed in its frame. */
+const place = (
+  doc: DesignDoc,
+  id: string,
+  change: (item: PhotoItem, content: Content) => Partial<Content>
+) =>
+  updateFrame(doc, id, (item) =>
+    item.content ? { content: { ...item.content, ...change(item, item.content) } } : {}
+  );
+
 /** Puts another photo into the same frame, in the middle and not zoomed. */
 export function replacePhoto(doc: DesignDoc, id: string, assetId: string): DesignDoc {
-  return updateItems(doc, [id], (item) =>
-    item.kind === 'photo'
-      ? { content: { ...start, fit: item.content?.fit ?? start.fit, assetId } }
-      : {}
+  return updateFrame(doc, id, (item) => ({
+    content: { ...start, fit: item.content?.fit ?? start.fit, assetId }
+  }));
+}
+
+/**
+ * Gives a frame another shape. The photo keeps its zoom and pan. A shape with one side length makes
+ * the frame as wide as it is high, so a frame that is locked in place may not be able to have it.
+ */
+export function chooseShape(doc: DesignDoc, id: string, { shape, oneSide }: ShapeChoice) {
+  return updateFrame(doc, id, (item) => {
+    if (!oneSide || item.w === item.h) return { shape };
+    const side = Math.min(item.w, item.h);
+    return canTransform(item) ? { shape, w: side, h: side } : {};
+  });
+}
+
+export const setFit = (doc: DesignDoc, id: string, fit: Content['fit']) =>
+  place(doc, id, () => ({ fit }));
+
+/** Puts the photo back into the middle of its frame, not zoomed. */
+export const resetPosition = (doc: DesignDoc, id: string) =>
+  place(doc, id, () => ({ zoom: start.zoom, panX: start.panX, panY: start.panY }));
+
+/**
+ * Zooms the photo and moves it in its frame, as far as it can go. `from` and `to` are points of the
+ * design, so the photo follows them on screen, however its frame is turned and flipped.
+ */
+export function movePhoto(
+  doc: DesignDoc,
+  id: string,
+  size: PhotoSize,
+  { scale, from, to }: PlacementChange
+): DesignDoc {
+  return place(doc, id, (item, content) =>
+    movePlacement(item.w, item.h, size, content, {
+      scale,
+      from: from && toItemBox(item, from),
+      to: to && toItemBox(item, to)
+    })
   );
+}
+
+/**
+ * Zooms the photo around the middle of its frame. While its size is not known, it keeps its pan
+ * instead, which leaves no gap either.
+ */
+export function zoomPhoto(doc: DesignDoc, id: string, size: PhotoSize | null, zoom: number) {
+  return place(doc, id, ({ w, h }, content) =>
+    size
+      ? movePlacement(w, h, size, content, { scale: zoom / content.zoom })
+      : { zoom: Math.min(MAX_PHOTO_ZOOM, Math.max(1, zoom)) }
+  );
+}
+
+/** Makes the frame smaller, so that all of the photo shows in it and leaves no gap. */
+export function matchRatio(doc: DesignDoc, id: string, { width, height }: PhotoSize): DesignDoc {
+  return updateFrame(doc, id, (item) => {
+    if (!item.content || !canTransform(item)) return {};
+    const { w, h } = placeImage(item.w, item.h, width, height, { ...start, fit: 'contain' });
+    return { w, h, content: { ...item.content, ...start } };
+  });
 }
 
 /** Makes the photo's frame as large as the design. */

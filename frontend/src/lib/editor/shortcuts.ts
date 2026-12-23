@@ -23,6 +23,7 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
       { command: 'undo', keys: ['Mod+Z'], repeats: true },
       { command: 'redo', keys: ['Mod+Shift+Z', 'Mod+Y'], repeats: true },
       { command: 'addPhotos', keys: ['P'] },
+      { command: 'adjustPhoto', keys: ['Enter'] },
       { command: 'duplicate', keys: ['Mod+D'] },
       { command: 'delete', keys: ['Delete', 'Backspace'] },
       { command: 'selectAll', keys: ['Mod+A'] },
@@ -78,7 +79,9 @@ const byKeys = new Map(all.flatMap((shortcut) => shortcut.keys.map((keys) => [ke
 
 /** What an open dialog, menu or list does with the keys is its own business. */
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
-const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+/** Not a slider: nobody types there, and it takes the few keys that it uses. */
+const FIELD =
+  'input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 /** A closed list of choices goes to the choice whose name is typed. */
 const CHOICES = '[role="combobox"]';
 
@@ -228,9 +231,10 @@ export class Keyboard {
     if (event.defaultPrevented || isDialogOpen()) return;
     const shortcut = matchShortcut(event, this.platform);
     if (!shortcut) return;
-    // Space presses a button that was reached with Tab, but not one that was just clicked.
+    // Space and Enter press a button that was reached with Tab, but not one that was just clicked.
     const target = event.target as Partial<Element> | null;
-    if (shortcut.hold && this.reached && target?.closest?.('button')) return;
+    const presses = shortcut.hold || event.key === 'Enter';
+    if (presses && this.reached && target?.closest?.('button, a')) return;
     const command: Command = commands[shortcut.command];
     if (!command.isEnabled(this.store)) return;
     event.preventDefault();

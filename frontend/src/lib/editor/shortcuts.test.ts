@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createDoc, createShape } from '#lib/doc/create.ts';
+import { createDoc, createPhoto, createShape } from '#lib/doc/create.ts';
 import { commands, type Shell } from './commands.ts';
 import {
   formatKeys,
@@ -141,7 +141,7 @@ describe('matching', () => {
 
   test('nothing runs while typing in a field, except Escape', () => {
     const editable = '[contenteditable]:not([contenteditable="false"])';
-    for (const field of ['input', 'textarea', 'select', editable]) {
+    for (const field of ['input:not([type="range"])', 'textarea', 'select', editable]) {
       const target = inside(field);
       expect(ctrl('z', 'KeyZ', { target })).toBeUndefined();
       expect(match({ key: 'v', code: 'KeyV', target })).toBeUndefined();
@@ -236,7 +236,10 @@ describe('the keyboard', () => {
       save: vi.fn(),
       showShortcuts: vi.fn(),
       addPhotos: vi.fn(),
-      replacePhoto: vi.fn()
+      replacePhoto: vi.fn(),
+      photoSize: vi.fn(),
+      middle: vi.fn(),
+      report: vi.fn()
     };
     const keyboard = new Keyboard(store, shell satisfies Shell, 'other');
     const send = (type: 'down' | 'up', press: Press) => {
@@ -361,6 +364,30 @@ describe('the keyboard', () => {
     keyboard.focus({ target: {} } as unknown as FocusEvent);
     keyboard.focus({ target: null } as FocusEvent);
     expect(down(' ', { target })).toBe(true);
+  });
+
+  test('Enter adjusts a photo and is done with it, but presses a button reached with Tab', () => {
+    const { store, keyboard, down } = setup();
+    expect(down('Enter')).toBe(false);
+    const content = { assetId: 'x', fit: 'cover', zoom: 1, panX: 0, panY: 0 } as const;
+    const photo = createPhoto({ id: 'p', content });
+    store.commit('Add photo', (doc) => ({ ...doc, items: [...doc.items, photo] }));
+    store.selection = ['p'];
+    expect(down('Enter')).toBe(true);
+    expect(store.adjusting).toBe('p');
+    expect(down('Enter', { repeat: true })).toBe(true);
+    expect(store.adjusting).toBe('p');
+
+    const target = inside('button');
+    keyboard.focus({ target: { matches: () => true } } as unknown as FocusEvent);
+    expect(down('Enter', { target })).toBe(false);
+    keyboard.press();
+    expect(down('Enter', { target })).toBe(true);
+    expect(store.adjusting).toBeNull();
+
+    down('Enter');
+    expect(down('Escape')).toBe(true);
+    expect([store.adjusting, store.selection]).toEqual([null, ['p']]);
   });
 
   test('a dialog that opens while Space is held gets its release', () => {

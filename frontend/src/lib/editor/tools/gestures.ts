@@ -14,6 +14,8 @@ const SNAP = 4;
 const LINE_HEIGHT = 16;
 /** The most one wheel event zooms by, so that a mouse notch is not a jump. */
 const WHEEL_ZOOM_MAX = 25;
+/** How fast a photo zooms in its frame when the user scrolls, next to a pinch. */
+const SCROLL_ZOOM = 1 / 4;
 
 /** Points are in CSS pixels of the canvas, times in milliseconds. */
 export type TouchInput =
@@ -252,20 +254,31 @@ type Wheel = Pick<
   'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey' | 'shiftKey'
 >;
 
+type WheelGesture = { kind: 'pan'; dx: number; dy: number } | { kind: 'pinch'; scale: number };
+
+/** One event of a wheel, as a zoom. */
+const zoomBy = (distance: number) =>
+  Math.exp(Math.max(-WHEEL_ZOOM_MAX, Math.min(WHEEL_ZOOM_MAX, distance)) / 100);
+
+/** What a wheel zooms by where it does not move the view: there it zooms without Ctrl too. */
+export function wheelScale(event: Wheel, page: number): number {
+  const gesture = wheelGesture(event, page);
+  if (gesture.kind === 'pinch') return gesture.scale;
+  // Shift only turns the wheel sideways.
+  const distance = event.shiftKey ? gesture.dy || gesture.dx : gesture.dy;
+  return zoomBy(distance * SCROLL_ZOOM);
+}
+
 /**
  * Two fingers on a trackpad, or a wheel. Browsers send a pinch as a wheel with Ctrl. `page` is what
  * a wheel that counts in pages moves by.
  */
-export function wheelGesture(
-  event: Wheel,
-  page: number
-): { kind: 'pan'; dx: number; dy: number } | { kind: 'pinch'; scale: number } {
+export function wheelGesture(event: Wheel, page: number): WheelGesture {
   const unit = [1, LINE_HEIGHT, page][event.deltaMode] ?? 1;
   const dx = event.deltaX * unit;
   const dy = event.deltaY * unit;
   if (event.ctrlKey || event.metaKey) {
-    const step = Math.max(-WHEEL_ZOOM_MAX, Math.min(WHEEL_ZOOM_MAX, dy));
-    return { kind: 'pinch', scale: Math.exp(-step / 100) };
+    return { kind: 'pinch', scale: zoomBy(-dy) };
   }
   // Some browsers turn the wheel sideways by themselves.
   if (event.shiftKey && dx === 0) return { kind: 'pan', dx: -dy, dy: 0 };

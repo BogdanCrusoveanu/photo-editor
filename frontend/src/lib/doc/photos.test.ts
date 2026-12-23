@@ -1,14 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { createDoc, createPhoto, createShape } from './create.ts';
+import { cornerPoints, placeImage, rotatePoint } from './geometry.ts';
 import {
+  addFrame,
   addPhotos,
+  chooseShape,
   fillDesign,
+  matchRatio,
+  movePhoto,
   photosIn,
   replacePhoto,
+  resetPosition,
+  setFit,
   withoutPhoto,
+  zoomPhoto,
   type NewPhoto,
   type Spot
 } from './photos.ts';
+import { shapeChoice, type ShapeId } from './presets.ts';
 import { pointInShape } from './shapes.ts';
 import type { DesignDoc, PhotoItem } from './types.ts';
 
@@ -177,6 +186,151 @@ describe('filling the design', () => {
       expect(fillDesign(doc, 'p')).toBe(doc);
     }
   });
+});
+
+describe('fitting a photo into its frame', () => {
+  const zoomed = content('a', { zoom: 2, panX: 0.5, panY: -0.25 });
+  const framed = (more: Partial<PhotoItem> = {}) =>
+    design({
+      items: [createPhoto({ id: 'p', x: 500, y: 500, w: 300, h: 200, content: zoomed, ...more })]
+    });
+  const choose = (doc: DesignDoc, id: ShapeId) => chooseShape(doc, 'p', shapeChoice(id));
+
+  test('square and circle take the shorter side, the others keep the size', () => {
+    const size = (id: ShapeId) => {
+      const { w, h } = item(choose(framed(), id), 'p');
+      return [w, h];
+    };
+    for (const id of ['square', 'circle'] as const) expect(size(id)).toEqual([200, 200]);
+    for (const id of [
+      'rectangle',
+      'rounded',
+      'oval',
+      'triangle',
+      'hexagon',
+      'star',
+      'heart'
+    ] as const)
+      expect(size(id)).toEqual([300, 200]);
+  });
+
+  test('from circle to heart and back keeps zoom and pan', () => {
+    const circle = choose(framed(), 'circle');
+    const heart = choose(circle, 'heart');
+    expect(item(heart, 'p')).toMatchObject({ shape: { kind: 'heart' }, content: zoomed });
+    expect(choose(heart, 'circle')).toEqual(circle);
+  });
+
+  test('a frame that is locked in place takes only shapes that keep its size', () => {
+    const doc = framed({ lock: 'position' });
+    expect(choose(doc, 'circle')).toBe(doc);
+    expect(item(choose(doc, 'oval'), 'p').shape).toEqual({ kind: 'ellipse' });
+    const square = framed({ lock: 'position', w: 200 });
+    expect(item(choose(square, 'circle'), 'p')).toMatchObject({
+      shape: { kind: 'ellipse' },
+      w: 200
+    });
+    const locked = framed({ lock: 'all', w: 200 });
+    expect(choose(locked, 'circle')).toBe(locked);
+  });
+
+  test('an empty frame has a shape, but nothing to fit', () => {
+    const doc = framed({ content: null });
+    expect(item(choose(doc, 'star'), 'p')).toMatchObject({
+      shape: { kind: 'star' },
+      content: null
+    });
+    expect(setFit(doc, 'p', 'contain')).toBe(doc);
+    expect(resetPosition(doc, 'p')).toBe(doc);
+    expect(matchRatio(doc, 'p', { width: 3, height: 2 })).toBe(doc);
+    expect(movePhoto(doc, 'p', { width: 3, height: 2 }, { scale: 2 })).toBe(doc);
+  });
+
+  test('fill and fit keep zoom and pan, and a reset keeps the fit', () => {
+    const doc = setFit(framed(), 'p', 'contain');
+    expect(item(doc, 'p').content).toEqual({ ...zoomed, fit: 'contain' });
+    expect(setFit(doc, 'p', 'contain')).toBe(doc);
+    const reset = resetPosition(doc, 'p');
+    expect(item(reset, 'p').content).toEqual(content('a', { fit: 'contain' }));
+    expect(resetPosition(reset, 'p')).toBe(reset);
+  });
+
+  test.each([
+    ['wide', 600, 200, 300, 100],
+    ['tall', 100, 400, 50, 200]
+  ])('the frame can match a %s photo, all of which then shows', (_, width, height, w, h) => {
+    const shape = { kind: 'heart' } as const;
+    const doc = matchRatio(framed({ shape, rotation: 30 }), 'p', { width, height });
+    const after = item(doc, 'p');
+    expect(after).toMatchObject({
+      x: 500,
+      y: 500,
+      w,
+      h,
+      rotation: 30,
+      shape,
+      content: content('a')
+    });
+    expect(placeImage(w, h, width, height, after.content!)).toEqual({ x: 0, y: 0, w, h });
+    expect(matchRatio(doc, 'p', { width, height })).toBe(doc);
+    const locked = framed({ lock: 'position' });
+    expect(matchRatio(locked, 'p', { width, height })).toBe(locked);
+  });
+
+  // On screen, so in the design and not in the item, whose own axes can point anywhere.
+  test.each(
+    [0, 90, 180, -90, 37].flatMap((rotation) =>
+      [false, true].flatMap((flipX) => [false, true].map((flipY) => ({ rotation, flipX, flipY })))
+    )
+  )('a drag to the right moves the photo right: %o', (turn) => {
+    const size = { width: 400, height: 400 };
+    const doc = framed({ ...turn, content: content('a', { zoom: 3 }) });
+    /** Where the middle of the photo is in the design. */
+    const middle = (doc: DesignDoc) => {
+      const it = item(doc, 'p');
+      const box = placeImage(it.w, it.h, size.width, size.height, it.content!);
+      const dx = (box.x + box.w / 2 - it.w / 2) * (it.flipX ? -1 : 1);
+      const dy = (box.y + box.h / 2 - it.h / 2) * (it.flipY ? -1 : 1);
+      return rotatePoint({ x: it.x + dx, y: it.y + dy }, it, it.rotation);
+    };
+    const from = { x: 480, y: 510 };
+    const moved = movePhoto(doc, 'p', size, { from, to: { x: from.x + 40, y: from.y } });
+    expect(middle(moved).x - middle(doc).x).toBeCloseTo(40, 2);
+    expect(middle(moved).y - middle(doc).y).toBeCloseTo(0, 2);
+    expect(cornerPoints(item(moved, 'p'))).toEqual(cornerPoints(item(doc, 'p')));
+  });
+
+  test('the zoom can be set around the middle, also of a photo whose size is not known', () => {
+    const size = { width: 400, height: 400 };
+    const doc = framed({ content: content('a', { zoom: 2, panX: 0.5 }) });
+    const around = zoomPhoto(doc, 'p', size, 4);
+    expect(around).toEqual(movePhoto(doc, 'p', size, { scale: 2 }));
+    expect(item(around, 'p').content!.panX).not.toBe(0.5);
+    const zoom = (to: number) => item(zoomPhoto(doc, 'p', null, to), 'p').content;
+    expect(zoom(4)).toEqual(content('a', { zoom: 4, panX: 0.5 }));
+    expect([zoom(0)!.zoom, zoom(99)!.zoom]).toEqual([1, 10]);
+    expect(zoomPhoto(doc, 'p', null, 2)).toBe(doc);
+    const locked = framed({ lock: 'all' });
+    expect(zoomPhoto(locked, 'p', null, 4)).toBe(locked);
+  });
+
+  test('a lock on the position lets the photo move, a full lock does not', () => {
+    const size = { width: 400, height: 400 };
+    const position = framed({ lock: 'position' });
+    expect(movePhoto(position, 'p', size, { scale: 2 })).not.toBe(position);
+    const all = framed({ lock: 'all' });
+    expect(movePhoto(all, 'p', size, { scale: 2 })).toBe(all);
+  });
+});
+
+test('an empty frame is added on top, where it shows', () => {
+  const doc = design({ height: 600, items: [createShape({ id: 's' })] });
+  const { doc: next, id } = addFrame(doc, { x: 400, y: 300 });
+  expect(next.items.map((item) => item.id)).toEqual(['s', id]);
+  expect(item(next, id)).toMatchObject({ x: 400, y: 300, w: 300, h: 300, content: null });
+  const { doc: beside, id: other } = addFrame(doc, { x: -900, y: 300 });
+  const { x, y } = item(beside, other);
+  expect(pointInShape(doc.shape, 1000, 600, x, y)).toBe(true);
 });
 
 test('a photo that is deleted for good leaves empty frames', () => {

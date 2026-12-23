@@ -47,8 +47,18 @@ export class EditorStore {
     return this.pending !== null;
   }
 
+  /** The photo that is being adjusted in its frame. */
+  get adjusting(): string | null {
+    return this.mode.kind === 'adjustPhoto' ? this.mode.id : null;
+  }
+
+  /** What `undo` would end and take back first: a change that is open and has changed something. */
+  private get unfinished(): string | undefined {
+    return this.pending && this.pending.doc !== this.doc ? this.pending.label : undefined;
+  }
+
   get canUndo() {
-    return this.steps.undo !== undefined;
+    return this.undoLabel !== undefined;
   }
 
   get canRedo() {
@@ -56,7 +66,7 @@ export class EditorStore {
   }
 
   get undoLabel() {
-    return this.steps.undo;
+    return this.unfinished ?? this.steps.undo;
   }
 
   get redoLabel() {
@@ -97,6 +107,7 @@ export class EditorStore {
     const before = this.pending;
     if (!before) return;
     this.pending = null;
+    if (this.adjusting !== null) this.mode = { kind: 'normal' };
     if (this.doc === before.doc) return;
     this.history.push({ ...before, label });
     this.publish();
@@ -106,7 +117,30 @@ export class EditorStore {
     const before = this.pending;
     if (!before) return;
     this.pending = null;
+    if (this.adjusting !== null) this.mode = { kind: 'normal' };
     this.show(before.doc, before.selection);
+  }
+
+  /** Ends a change that is still open, so that nothing else gets mixed into it. */
+  finish() {
+    if (this.pending) this.end(this.pending.label);
+  }
+
+  /**
+   * Lets the user adjust a photo in its frame, which is one open change: whatever ends that, also ends
+   * the mode, and the other way round.
+   */
+  adjustPhoto(id: string) {
+    this.begin('Adjust photo');
+    this.selection = [id];
+    this.mode = { kind: 'adjustPhoto', id };
+  }
+
+  /** An edit that can be a part of adjusting a photo. Otherwise it is an undo step of its own. */
+  change(label: string, edit: Edit) {
+    const { doc } = this;
+    if (this.adjusting === null) this.commit(label, edit);
+    else this.preview(() => edit(doc));
   }
 
   undo() {
@@ -130,11 +164,9 @@ export class EditorStore {
     // Still the same document if nothing was previewed, so that `end` adds no step.
     if (pending) this.pending = { ...pending, doc: pending.doc === doc ? next : edit(pending.doc) };
     if (next !== doc) this.show(next, this.selection);
-  }
-
-  /** Ends a change that is still open, so that nothing else gets mixed into it. */
-  private finish() {
-    if (this.pending) this.end(this.pending.label);
+    // An empty frame has nothing to adjust.
+    const adjusted = next.items.find((item) => item.id === this.adjusting);
+    if (adjusted?.kind === 'photo' && !adjusted.content) this.cancel();
   }
 
   private restore(snapshot: Snapshot | undefined) {

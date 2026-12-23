@@ -5,12 +5,19 @@ import { Group } from 'konva/lib/Group.js';
 import { Layer } from 'konva/lib/Layer.js';
 import { Shape } from 'konva/lib/Shape.js';
 import { Stage } from 'konva/lib/Stage.js';
-import type { Point } from '#lib/doc/geometry.ts';
+import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { DesignDoc, Fill } from '#lib/doc/types.ts';
 import { commands } from '../commands.ts';
 import type { EditorStore } from '../store.svelte.ts';
-import { TouchGestures, wheelGesture, type Gesture, type Keys } from '../tools/gestures.ts';
+import { AdjustPhoto } from '../tools/adjustPhoto.ts';
+import {
+  TouchGestures,
+  wheelGesture,
+  wheelScale,
+  type Gesture,
+  type Keys
+} from '../tools/gestures.ts';
 import { SelectTool } from '../tools/select.ts';
 import { paintFill } from './drawItem.ts';
 import { ImageCache, type LocalImages } from './imageCache.ts';
@@ -76,6 +83,7 @@ export class StageController {
   private readonly nodes: ItemNodes = new Map();
   private readonly images: ImageCache;
   private readonly select: SelectTool;
+  private readonly adjust: AdjustPhoto;
   private readonly touch: TouchGestures;
   private readonly store: EditorStore;
   private readonly onview: StageOptions['onview'];
@@ -89,6 +97,8 @@ export class StageController {
   private view: View | null = null;
   /** The view as it was when fingers began to move it. `null` when they do something else. */
   private held: View | null = null;
+  /** Whether the fingers on the canvas are for the photo that is adjusted. */
+  private adjusts = false;
   /** The mouse or pen that moves the view, and where it was last. */
   private mover: { id: number; x: number; y: number } | null = null;
 
@@ -99,7 +109,8 @@ export class StageController {
     this.store = store;
     this.onview = onview;
     this.onmenu = onmenu;
-    this.images = new ImageCache(() => this.content.batchDraw(), urlOf, imageOf);
+    // The overlay too, which can show a photo that is adjusted.
+    this.images = new ImageCache(() => this.stage.batchDraw(), urlOf, imageOf);
     this.stage = new Stage({ container, width: 0, height: 0 });
 
     this.group = new Group({
@@ -122,7 +133,7 @@ export class StageController {
     this.outline.add(new Shape({ sceneFunc: (ctx) => this.drawEdge(ctx._context) }));
     this.stage.add(this.underlay, this.content, this.outline, this.overlay);
 
-    this.select = new SelectTool({
+    const tools = {
       stage: this.stage,
       container,
       group: this.group,
@@ -130,7 +141,9 @@ export class StageController {
       nodes: this.nodes,
       images: this.images,
       store
-    });
+    };
+    this.select = new SelectTool(tools);
+    this.adjust = new AdjustPhoto(tools);
     this.touch = new TouchGestures(
       container,
       (gesture, keys) => this.touched(gesture, keys),
@@ -153,11 +166,13 @@ export class StageController {
     this.stage.batchDraw();
     if (this.view) this.changeView(this.view);
     else this.fit();
-    this.select.refresh();
+    this.refreshSelection();
   }
 
-  /** The selection or the tool changed. */
+  /** The selection, the tool or the mode changed. */
   refreshSelection() {
+    // First, because it can end the mode that the other one stands back for.
+    this.adjust.refresh();
     this.select.refresh();
   }
 
@@ -206,6 +221,11 @@ export class StageController {
     return this.toDesign({ x: this.size.width / 2, y: this.size.height / 2 });
   }
 
+  /** The size of a photo, or `null` while it is not loaded. */
+  photoSize(assetId: string): PhotoSize | null {
+    return this.images.sizeOf(assetId);
+  }
+
   /** Where in the design the pointer is, or `null` if it is on something else than the canvas. */
   pointAt(event: MouseEvent): Point | null {
     if (!this.container.contains(event.target as Node | null)) return null;
@@ -215,6 +235,7 @@ export class StageController {
   destroy() {
     this.listeners.abort();
     this.select.destroy();
+    this.adjust.destroy();
     this.stopWatchingRatio();
     this.images.destroy();
     this.stage.destroy();
@@ -284,10 +305,17 @@ export class StageController {
 
   /** Fingers on the canvas, see `shortcuts.md § Touch`. */
   private touched(gesture: Gesture, keys: Keys) {
-    const { select, store } = this;
+    const { select, adjust, store } = this;
     // A palm on the screen changes nothing while a pen or a mouse drags something.
-    if (select.isPointing || this.mover) {
+    if (select.isPointing || adjust.isPointing || this.mover) {
       this.held = null;
+      return;
+    }
+    // How a gesture starts decides what it is for, until it ends.
+    const goesOn = gesture.kind === 'cancel' || ('phase' in gesture && gesture.phase !== 'start');
+    if (!goesOn) this.adjusts = adjust.isOn;
+    if (this.adjusts && gesture.kind !== 'multiTap') {
+      this.touchedPhoto(gesture);
       return;
     }
     switch (gesture.kind) {
@@ -307,7 +335,6 @@ export class StageController {
         break;
       }
       case 'pan':
-        // How it starts decides what it is for, until it ends.
         if (gesture.phase === 'start') {
           this.held = store.tool === 'hand' ? this.view : null;
           if (!this.held) select.press(gesture.from, keys);
@@ -334,6 +361,28 @@ export class StageController {
     }
   }
 
+  /** Fingers on the canvas while a photo is adjusted in its frame. */
+  private touchedPhoto(gesture: Gesture) {
+    const { adjust } = this;
+    switch (gesture.kind) {
+      case 'tap':
+      case 'doubleTap':
+        adjust.press(gesture.at);
+        adjust.release();
+        break;
+      case 'pan':
+        if (gesture.phase === 'start') adjust.press(gesture.from);
+        adjust.drag(gesture.to);
+        if (gesture.phase === 'end') adjust.release();
+        break;
+      case 'pinch':
+        adjust.pinch(gesture);
+        break;
+      case 'cancel':
+        adjust.cancel();
+    }
+  }
+
   /** What was under `from` in the view `start` comes to be under `to`. */
   private moveView(start: View, from: Point, to: Point, scale = 1) {
     const { zoom, x, y } = zoomAt(start, from, start.zoom * scale);
@@ -347,7 +396,12 @@ export class StageController {
       'wheel',
       (event) => {
         event.preventDefault();
-        const gesture = wheelGesture(event, this.size.height);
+        const page = this.size.height;
+        if (this.adjust.isOn) {
+          this.adjust.zoom(this.toCanvas(event), wheelScale(event, page));
+          return;
+        }
+        const gesture = wheelGesture(event, page);
         if (gesture.kind === 'pan') this.panBy(gesture.dx, gesture.dy);
         else if (this.view) this.zoomTo(this.view.zoom * gesture.scale, this.toCanvas(event));
       },
@@ -357,15 +411,24 @@ export class StageController {
     // Safari sends these instead for a pinch. It also does for fingers on the screen, and would
     // zoom the page then, whatever `touch-action` says.
     let zoom: number | null = null;
+    let adjusts = false;
     const pinch = (event: Event) => {
       event.preventDefault();
       if (event.type === 'gesturestart') {
         zoom = this.touch.touching || !this.view ? null : this.view.zoom;
+        adjusts = this.adjust.isOn;
       }
       // That of fingers can end after the last of them has left.
       if (zoom === null) return;
       const { scale } = event as SafariGesture;
-      this.zoomTo(zoom * scale, this.toCanvas(event as SafariGesture));
+      const at = this.toCanvas(event as SafariGesture);
+      if (adjusts) {
+        const phase =
+          event.type === 'gesturestart' ? 'start' : event.type === 'gestureend' ? 'end' : 'move';
+        this.adjust.pinch({ phase, from: at, to: at, scale, rotation: 0 });
+      } else {
+        this.zoomTo(zoom * scale, at);
+      }
       if (event.type === 'gestureend') zoom = null;
     };
     for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {

@@ -1,5 +1,7 @@
 // The photos of one editor, loaded once each, see `editor-engine.md § Images`.
 
+import type { PhotoSize } from '#lib/doc/geometry.ts';
+
 export type ImageState = 'loading' | 'ready' | 'failed';
 
 /** What drawing needs from the cache. */
@@ -35,6 +37,12 @@ export class ImageCache implements ImageSource {
   state(assetId: string): ImageState {
     if (this.local(assetId)) return 'ready';
     return this.entries.get(assetId)?.state ?? 'loading';
+  }
+
+  /** Its own size, or `null` while it is not there. */
+  sizeOf(assetId: string): PhotoSize | null {
+    const image = this.get(assetId);
+    return image && { width: image.naturalWidth, height: image.naturalHeight };
   }
 
   /** Loads a photo again that failed. */

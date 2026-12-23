@@ -2,6 +2,7 @@
   // The most used actions, above the selection. It also shows the size or angle during a drag.
 
   import Copy from '@lucide/svelte/icons/copy';
+  import Crop from '@lucide/svelte/icons/crop';
   import Expand from '@lucide/svelte/icons/expand';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { normalizeAngle, rotatedBounds, uniteBoxes } from '#lib/doc/geometry.ts';
@@ -13,7 +14,10 @@
 
   const store = getEditor();
 
-  const photoActions = [{ id: 'fillDesign', icon: Expand }] as const;
+  const photoActions = [
+    { id: 'adjustPhoto', icon: Crop },
+    { id: 'fillDesign', icon: Expand }
+  ] as const;
   const anyActions = [
     { id: 'duplicate', icon: Copy },
     { id: 'delete', icon: Trash2 }
@@ -29,7 +33,7 @@
 
   /** The box around the selection, in CSS pixels of the canvas. */
   const selection = $derived.by(() => {
-    if (store.live || store.tool !== 'select') return null;
+    if (store.live || store.tool !== 'select' || store.adjusting !== null) return null;
     const { zoom, x, y } = store.view;
     const selected = new Set(store.selection);
     const items = store.doc.items.filter((item) => item.visible && selected.has(item.id));

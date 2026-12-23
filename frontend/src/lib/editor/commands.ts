@@ -1,7 +1,15 @@
 // What the user can do in the editor. Buttons, menus and shortcuts all run these, never an edit directly.
 // The keys for them are in `shortcuts.ts`.
 
-import { fillDesign } from '#lib/doc/photos.ts';
+import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
+import {
+  addFrame,
+  fillDesign,
+  matchRatio,
+  movePhoto,
+  resetPosition,
+  setFit
+} from '#lib/doc/photos.ts';
 import {
   canDelete,
   canEdit,
@@ -25,6 +33,11 @@ export interface Shell {
   /** Lets the user choose files. */
   addPhotos(): void;
   replacePhoto(id: string): void;
+  /** `null` while the photo is not loaded. */
+  photoSize(assetId: string): PhotoSize | null;
+  /** The middle of what is on screen, in design pixels. */
+  middle(): Point;
+  report(message: string): void;
 }
 
 export interface Command {
@@ -42,11 +55,19 @@ const ZOOM_STEP = 1.25;
 const selectable = (store: EditorStore) =>
   store.doc.items.filter((item) => item.visible && canSelectOnCanvas(item));
 
-/** The selected item, if it is one photo. An empty frame is none. */
-export function selectedPhoto({ doc, selection }: EditorStore): PhotoItem | null {
+/** The selected item, if it is one photo or one empty frame. */
+export function selectedFrame({ doc, selection }: EditorStore): PhotoItem | null {
   if (selection.length !== 1) return null;
   const item = doc.items.find((item) => item.id === selection[0]);
-  return item?.kind === 'photo' && item.content ? item : null;
+  return item?.kind === 'photo' ? item : null;
+}
+
+export type FilledFrame = PhotoItem & { content: NonNullable<PhotoItem['content']> };
+
+/** The selected item, if it is one photo. An empty frame is none. */
+export function selectedPhoto(store: EditorStore): FilledFrame | null {
+  const frame = selectedFrame(store);
+  return frame?.content ? (frame as FilledFrame) : null;
 }
 
 function reorder(id: string, label: string, to: 'front' | 'back' | 'forward' | 'backward') {
@@ -65,9 +86,44 @@ function nudge(id: string, dx: number, dy: number) {
     id,
     label: `Move by ${Math.abs(dx + dy)} px`,
     isEnabled: (store) =>
+      store.adjusting !== null ||
       store.doc.items.some((item) => store.selection.includes(item.id) && canTransform(item)),
-    run: (store) =>
-      store.commit('Move', (doc) => moveItems(doc, store.selection, dx, dy), { coalesce: 'nudge' })
+    run: (store, shell) => {
+      if (store.adjusting === null) {
+        const edit = (doc: DesignDoc) => moveItems(doc, store.selection, dx, dy);
+        store.commit('Move', edit, { coalesce: 'nudge' });
+        return;
+      }
+      // The frame stays, and the photo moves in it.
+      const photo = selectedPhoto(store);
+      const size = photo && shell.photoSize(photo.content.assetId);
+      if (!size) return;
+      const to = { x: photo.x + dx, y: photo.y + dy };
+      store.change('Move', (doc) => movePhoto(doc, photo.id, size, { from: photo, to }));
+    }
+  } satisfies Command;
+}
+
+/** An edit of the selected photo that needs nothing else. */
+function editPhoto(
+  id: string,
+  label: string,
+  edit: (doc: DesignDoc, id: string) => DesignDoc,
+  /** Whether it stays on when there is nothing to change, as one of two choices does. */
+  always = false
+) {
+  const edited = (store: EditorStore) => {
+    const photo = selectedPhoto(store);
+    return photo ? edit(store.doc, photo.id) : store.doc;
+  };
+  return {
+    id,
+    label,
+    isEnabled: (store) => {
+      const photo = selectedPhoto(store);
+      return photo !== null && canEdit(photo) && (always || edited(store) !== store.doc);
+    },
+    run: (store) => store.change(label, () => edited(store))
   } satisfies Command;
 }
 
@@ -139,7 +195,9 @@ export const commands = {
     label: 'Select nothing',
     isEnabled: (store) => store.selection.length > 0,
     run: (store) => {
-      store.selection = [];
+      // Escape gives up what is open first.
+      if (store.adjusting !== null) store.cancel();
+      else store.selection = [];
     }
   },
   addPhotos: {
@@ -158,6 +216,66 @@ export const commands = {
     run: (store, shell) => {
       const photo = selectedPhoto(store);
       if (photo) shell.replacePhoto(photo.id);
+    }
+  },
+  addFrame: {
+    id: 'addFrame',
+    label: 'Add empty frame',
+    isEnabled: (store) => store.live === null,
+    run: (store, shell) => {
+      const at = shell.middle();
+      let id = '';
+      store.commit('Add empty frame', (doc) => {
+        const added = addFrame(doc, at);
+        id = added.id;
+        return added.doc;
+      });
+      store.selection = [id];
+    }
+  },
+  // Also the way out: Enter goes in and, when all is well, out again.
+  adjustPhoto: {
+    id: 'adjustPhoto',
+    label: 'Adjust photo',
+    isEnabled: (store) => {
+      if (store.adjusting !== null) return true;
+      const photo = selectedPhoto(store);
+      return store.live === null && photo !== null && photo.visible && canEdit(photo);
+    },
+    run: (store) => {
+      if (store.adjusting !== null) {
+        store.finish();
+        return;
+      }
+      const photo = selectedPhoto(store);
+      if (!photo) return;
+      // The hand tool would take the drags.
+      store.tool = 'select';
+      store.adjustPhoto(photo.id);
+    }
+  },
+  cancelAdjust: {
+    id: 'cancelAdjust',
+    label: 'Cancel',
+    isEnabled: (store) => store.adjusting !== null,
+    run: (store) => store.cancel()
+  },
+  fillFrame: editPhoto('fillFrame', 'Fill', (doc, id) => setFit(doc, id, 'cover'), true),
+  fitInFrame: editPhoto('fitInFrame', 'Fit', (doc, id) => setFit(doc, id, 'contain'), true),
+  resetPosition: editPhoto('resetPosition', 'Reset position', resetPosition),
+  matchRatio: {
+    id: 'matchRatio',
+    label: 'Match photo ratio',
+    isEnabled: (store) => {
+      const photo = selectedPhoto(store);
+      return photo !== null && canTransform(photo);
+    },
+    run: (store, shell) => {
+      const photo = selectedPhoto(store);
+      if (!photo) return;
+      const size = shell.photoSize(photo.content.assetId);
+      if (size) store.change('Match photo ratio', (doc) => matchRatio(doc, photo.id, size));
+      else shell.report('This photo is not loaded yet, so its ratio is not known. Try again.');
     }
   },
   fillDesign: {

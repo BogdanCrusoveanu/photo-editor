@@ -3,6 +3,7 @@
 
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import ImagePlus from '@lucide/svelte/icons/image-plus';
+  import SquareDashed from '@lucide/svelte/icons/square-dashed';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { onMount, tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -112,6 +113,9 @@
       <ImagePlus size={16} aria-hidden="true" />Add photos
     </Button>
     <PasteButton onfiles={(files) => photos.addFiles(files)} />
+    <Button onclick={() => commands.addFrame.run(store, shell)}>
+      <SquareDashed size={16} aria-hidden="true" />{commands.addFrame.label}
+    </Button>
   </div>
 
   {#if library.items.length > 0}

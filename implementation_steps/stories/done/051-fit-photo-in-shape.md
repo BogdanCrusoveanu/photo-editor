@@ -22,7 +22,15 @@ Any photo can be put into a circle, square, heart or other shape, and moved and 
 
 ## Done when
 
-- [ ] In `cover` no gap appears for any zoom, pan or frame size (property test with random values)
-- [ ] Dragging right moves the photo right on screen for items rotated by 90° and 180° and for flipped items
-- [ ] Changing circle to heart and back keeps zoom and pan
-- [ ] Leaving with Escape leaves no undo entry
+- [x] In `cover` no gap appears for any zoom, pan or frame size (property test with random values)
+- [x] Dragging right moves the photo right on screen for items rotated by 90° and 180° and for flipped items
+- [x] Changing circle to heart and back keeps zoom and pan
+- [x] Leaving with Escape leaves no undo entry
+
+## Notes
+
+- Also new: `AdjustBar.svelte`, `render/adjustView.ts`, `sliding.ts`. Touched: `store`, `commands`, `shortcuts`, `autosave`,
+  `StageController`, `drawItem`, `select`, `gestures`, `FloatingBar`, `ItemMenu`, `PhotosPanel`, `Slider`, `lib/doc`.
+- Fill and Fit keep zoom and pan. Match photo ratio shrinks the frame, and resets both. A slider is no longer a "field".
+- With lock `position`, Square and Circle are off for a frame that is not square, and so is Match photo ratio.
+- Tried by hand in Chromium only, with emulated touch. Safari and its trackpad pinch are not tried.

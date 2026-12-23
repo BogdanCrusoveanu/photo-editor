@@ -34,8 +34,9 @@ Enter use the suggestion, Escape ignore it, Mod+S save to My PNGs.
 
 Rules:
 
-- Ignore shortcuts while the user types in a field or a dialog is open. Escape still works there: in a dialog or menu it
-  only closes that, and in a field it also selects nothing, unless the field used it (`defaultPrevented`).
+- Ignore shortcuts while the user types in a field (a slider is none) or a dialog is open. Escape still works there: in a
+  dialog or menu it only closes that, and in a field it also selects nothing, unless the field used it
+  (`defaultPrevented`).
 - Match letters by `event.key`, so every layout works. Match brackets and digits by `event.code`, because many layouts
   put letters on those keys. If `event.key` is not a Latin letter (Greek, Cyrillic), match letters by `event.code` too.
 - `=`, `-` and `?` count as typed, with Shift or without, and before the place of the key: German has `+` where others
@@ -43,7 +44,10 @@ Rules:
 - Ignore everything with Alt: Ctrl+Alt is AltGr, which types characters.
 - Call `preventDefault` only when a command ran. Keys that are held down repeat moves, order, zoom and undo; the other
   commands run once, and the browser still does not get the key.
-- Space presses a button that was reached with Tab. On one that was clicked with the mouse, it is the hand tool.
+- Space and Enter press a button that was reached with Tab. On one that was clicked with the mouse, they are shortcuts.
+- While a photo is adjusted, Enter finishes, Escape cancels, and the arrows move the photo in its frame.
+- Escape in the middle of a drag, also of a slider, only takes back that drag. The one exception is dragging a photo in
+  its frame, where it cancels all of the adjusting.
 - Do not use Mod+N, Mod+T, Mod+W or Mod+L: browsers keep them.
 
 ## Mouse and trackpad
@@ -61,6 +65,9 @@ Rules:
 | Two-finger scroll or wheel | Pan. Shift+wheel pans sideways |
 | Pinch or Mod+wheel | Zoom at the pointer |
 | Middle button, or Space, and drag | Pan |
+
+While a photo is adjusted, dragging moves it in its frame, wheel and pinch zoom it at the pointer, and a click beside the
+frame finishes. Touch does the same with one finger, two fingers and a tap.
 
 ## Touch
 

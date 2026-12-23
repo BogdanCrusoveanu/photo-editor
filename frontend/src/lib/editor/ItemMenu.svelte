@@ -30,7 +30,7 @@
 
   const items = $derived<MenuItem[]>([
     ...(selectedPhoto(store)
-      ? [entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
+      ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
       : []),
     entry('duplicate'),
     'separator',

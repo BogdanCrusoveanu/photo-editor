@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { createGesture, type ChangeEvents } from './gesture.ts';
   import { fitNumber } from './number.ts';
 
@@ -39,6 +40,21 @@
     (next) => (value = next),
     () => ({ onpreview, oncommit, oncancel })
   );
+  // Not every browser reports a blur when the focused element goes away.
+  onDestroy(() => gesture.commit());
+
+  /** What the pointer does. A drag is `dropped` when Escape ended it before the pointer let go. */
+  let drag: 'none' | 'active' | 'dropped' = 'none';
+
+  function letGo() {
+    // A browser may still send an `input` with this release, and a dropped drag ignores that too.
+    setTimeout(() => (drag = 'none'));
+  }
+
+  function input({ currentTarget }: { currentTarget: HTMLInputElement }) {
+    if (drag === 'dropped') currentTarget.value = String(value);
+    else gesture.preview(currentTarget.valueAsNumber);
+  }
 
   /** How many steps each key moves. */
   const KEYS: Record<string, number> = {
@@ -57,6 +73,14 @@
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       reset();
+      return;
+    }
+    if (event.key === 'Escape' && gesture.active) {
+      // Keeps a surrounding dialog or popover open.
+      event.preventDefault();
+      event.stopPropagation();
+      if (drag === 'active') drag = 'dropped';
+      gesture.cancel();
       return;
     }
     const steps = KEYS[event.key];
@@ -89,10 +113,17 @@
     class={['slider', track && 'tracked']}
     style:--track={track}
     aria-valuetext={format(value)}
-    oninput={(event) => gesture.preview(event.currentTarget.valueAsNumber)}
+    oninput={input}
+    onpointerdown={() => (drag = 'active')}
     onchange={gesture.commit}
-    onpointerup={gesture.commit}
-    onpointercancel={gesture.cancel}
+    onpointerup={() => {
+      gesture.commit();
+      letGo();
+    }}
+    onpointercancel={() => {
+      gesture.cancel();
+      letGo();
+    }}
     onkeydown={keydown}
     onkeyup={gesture.commit}
     onblur={gesture.commit}

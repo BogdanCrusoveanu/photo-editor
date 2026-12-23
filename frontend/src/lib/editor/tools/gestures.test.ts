@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Recognizer, snapTurn, wheelGesture, type Gesture } from './gestures.ts';
+import { Recognizer, snapTurn, wheelGesture, wheelScale, type Gesture } from './gestures.ts';
 
 type Recorded = [
   time: number,
@@ -254,19 +254,17 @@ test('fingers that left without a word are forgotten', () => {
 });
 
 describe('the wheel and the trackpad', () => {
-  const wheel = (more: Partial<Parameters<typeof wheelGesture>[0]>) =>
-    wheelGesture(
-      {
-        deltaX: 0,
-        deltaY: 0,
-        deltaMode: 0,
-        ctrlKey: false,
-        metaKey: false,
-        shiftKey: false,
-        ...more
-      },
-      600
-    );
+  type Wheel = Parameters<typeof wheelGesture>[0];
+  const event = (more: Partial<Wheel>): Wheel => ({
+    deltaX: 0,
+    deltaY: 0,
+    deltaMode: 0,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...more
+  });
+  const wheel = (more: Partial<Wheel>) => wheelGesture(event(more), 600);
 
   test('move the view, in pixels, lines or pages', () => {
     expect(wheel({ deltaX: 5, deltaY: 10 })).toEqual({ kind: 'pan', dx: -5, dy: -10 });
@@ -292,6 +290,19 @@ describe('the wheel and the trackpad', () => {
     const notch = { kind: 'pinch', scale: Math.exp(-0.25) };
     expect(wheel({ deltaY: 100, ctrlKey: true })).toEqual(notch);
     expect(wheel({ deltaY: 3, deltaMode: 1, metaKey: true })).toEqual(notch);
+  });
+
+  test('can also zoom without Ctrl, slower, with Shift too, and never in a jump', () => {
+    const scale = (more: Partial<Wheel>) => wheelScale(event(more), 600);
+    expect(scale({ deltaY: -40 })).toBe(Math.exp(0.1));
+    expect(scale({ deltaX: 40 })).toBe(1);
+    // Some browsers turn the wheel sideways by themselves.
+    for (const turned of [{ deltaY: -40 }, { deltaX: -40 }]) {
+      expect(scale({ ...turned, shiftKey: true })).toBe(Math.exp(0.1));
+    }
+    expect(scale({ deltaY: -10, ctrlKey: true })).toBe(Math.exp(0.1));
+    expect(scale({ deltaY: -1, deltaMode: 2 })).toBe(Math.exp(0.25));
+    expect(scale({ deltaY: 5000 })).toBe(Math.exp(-0.25));
   });
 });
 

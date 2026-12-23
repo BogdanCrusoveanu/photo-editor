@@ -2,7 +2,7 @@
   // The design on screen. Drawing is done by `StageController`, this only passes changes on.
 
   import { untrack } from 'svelte';
-  import type { Point } from '#lib/doc/geometry.ts';
+  import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
   import type { DesignDoc } from '#lib/doc/types.ts';
   import type { LocalImages } from './render/imageCache.ts';
   import { StageController } from './render/StageController.ts';
@@ -38,6 +38,11 @@
     return controller?.middle ?? { x: store.doc.width / 2, y: store.doc.height / 2 };
   }
 
+  /** The size of a photo, or `null` while it is not loaded. */
+  export function photoSize(assetId: string): PhotoSize | null {
+    return controller?.photoSize(assetId) ?? null;
+  }
+
   /** Where in the design the pointer is, or `null` if it is not over the canvas. */
   export function pointAt(event: MouseEvent): Point | null {
     return controller?.pointAt(event) ?? null;
@@ -68,8 +73,8 @@
   $effect(() => controller?.setDoc(doc ?? store.doc));
   $effect(() => controller?.setView(store.view));
   $effect(() => {
-    // Both decide which handles show. The document is followed by `setDoc`.
-    void [store.selection, store.tool];
+    // They decide which handles show. The document is followed by `setDoc`.
+    void [store.selection, store.tool, store.mode];
     untrack(() => controller?.refreshSelection());
   });
 </script>
@@ -79,7 +84,8 @@
 <div
   class={[
     'relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg',
-    store.tool === 'hand' && 'cursor-grab active:cursor-grabbing'
+    store.tool === 'hand' && 'cursor-grab active:cursor-grabbing',
+    store.tool === 'select' && store.adjusting !== null && 'cursor-move'
   ]}
 >
   <!-- Absolute, so that the canvas never decides how large its place is. -->

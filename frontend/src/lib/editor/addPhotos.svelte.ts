@@ -283,7 +283,12 @@ export class PhotoAdder {
     if (photos.length === 0) return;
     const store = this.#store;
     if (target.kind === 'replace') {
-      store.commit('Replace photo', (doc) => place(doc, target, photos).doc);
+      const frame = store.doc.items.find((item) => item.id === target.id);
+      const isEmpty = frame?.kind === 'photo' && !frame.content;
+      store.commit(
+        isEmpty ? 'Add photo' : 'Replace photo',
+        (doc) => place(doc, target, photos).doc
+      );
       return;
     }
     let ids: string[] = [];

@@ -45,31 +45,45 @@ export function paintFill(ctx: CanvasRenderingContext2D, fill: Fill, w: number, 
   ctx.fillRect(0, 0, w, h);
 }
 
-/** Draws the item into the box from (0, 0) to (w, h). Text comes in story 060. */
-export function drawItem(ctx: CanvasRenderingContext2D, item: Item, images: ImageSource) {
+/**
+ * Draws the item into the box from (0, 0) to (w, h). `hints` are for the screen of the editor, and
+ * not a part of the design: what to do with an empty frame. Text comes in story 060.
+ */
+export function drawItem(
+  ctx: CanvasRenderingContext2D,
+  item: Item,
+  images: ImageSource,
+  hints = false
+) {
   if (item.kind === 'text') return;
+  const note = item.kind === 'photo' ? noteOn(item, images, hints) : null;
   // Paint that lies on other paint, at less than full opacity, would let it show through.
-  const layered =
-    (item.stroke?.width ?? 0) > 0 ||
-    (item.kind === 'photo' && !!item.content && images.state(item.content.assetId) === 'failed');
+  const layered = (item.stroke?.width ?? 0) > 0 || note !== null;
   if (ctx.globalAlpha < 1 && layered) {
-    drawAsOne(ctx, item.w, item.h, (own) => paintItem(own, item, images));
+    drawAsOne(ctx, item.w, item.h, (own) => paintItem(own, item, images, note));
   } else {
-    paintItem(ctx, item, images);
+    paintItem(ctx, item, images, note);
   }
+}
+
+/** What a frame says that shows no photo. */
+function noteOn({ content }: PhotoItem, images: ImageSource, hints: boolean): string | null {
+  if (!content) return hints ? 'Add a photo' : null;
+  return images.state(content.assetId) === 'failed' ? 'Retry' : null;
 }
 
 function paintItem(
   ctx: CanvasRenderingContext2D,
   item: Exclude<Item, TextItem>,
-  images: ImageSource
+  images: ImageSource,
+  note: string | null
 ) {
   ctx.save();
   applyFlip(ctx, item);
   trace(ctx, item.shape, item.w, item.h);
   ctx.clip();
   if (item.kind === 'shape') paintFill(ctx, item.fill, item.w, item.h);
-  else drawPhoto(ctx, item, images);
+  else drawPhoto(ctx, item, images, note);
   if (item.stroke) drawStroke(ctx, item.shape, item.stroke, item.w, item.h);
   ctx.restore();
 }
@@ -132,22 +146,36 @@ function drawStroke(
   ctx.stroke();
 }
 
-function drawPhoto(ctx: CanvasRenderingContext2D, item: PhotoItem, images: ImageSource) {
-  const { content, w, h } = item;
+/**
+ * The photo in a frame, and where all of it is in the frame's box, also what the shape hides. `null`
+ * while there is none to draw.
+ */
+export function placedPhoto({ content, w, h }: PhotoItem, images: ImageSource) {
   const image = content && images.get(content.assetId);
-  if (content && image) {
-    const box = placeImage(w, h, image.naturalWidth, image.naturalHeight, content);
+  if (!image) return null;
+  return { image, box: placeImage(w, h, image.naturalWidth, image.naturalHeight, content) };
+}
+
+function drawPhoto(
+  ctx: CanvasRenderingContext2D,
+  item: PhotoItem,
+  images: ImageSource,
+  note: string | null
+) {
+  const placed = placedPhoto(item, images);
+  if (placed) {
+    const { image, box } = placed;
     ctx.drawImage(image, box.x, box.y, box.w, box.h);
     return;
   }
   // An empty frame, or one whose photo is on its way or could not be loaded.
   ctx.fillStyle = FRAME_GREY;
-  ctx.fillRect(0, 0, w, h);
-  if (content && images.state(content.assetId) === 'failed') drawBroken(ctx, item);
+  ctx.fillRect(0, 0, item.w, item.h);
+  if (note !== null) drawNote(ctx, item, note);
 }
 
-/** A torn picture and "Retry", upright even in a flipped frame. */
-function drawBroken(ctx: CanvasRenderingContext2D, item: PhotoItem) {
+/** A picture with a word under it, upright even in a flipped frame. */
+function drawNote(ctx: CanvasRenderingContext2D, item: PhotoItem, text: string) {
   const { w, h } = item;
   const unit = Math.min(w, h) / 10;
   applyFlip(ctx, item);
@@ -166,5 +194,5 @@ function drawBroken(ctx: CanvasRenderingContext2D, item: PhotoItem) {
   ctx.font = `${unit}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText('Retry', 0, unit * 0.5);
+  ctx.fillText(text, 0, unit * 0.5);
 }

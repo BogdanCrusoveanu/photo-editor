@@ -26,7 +26,9 @@
 - Left strip, icon with label: Photos, Layers, Collage, Shapes, Text.
 - ✋ is the hand tool. ⋯ has Select all, Save now and Keyboard shortcuts. Under 900 px the hand tool moves into the zoom
   menu, and under 640 px ⋯ is hidden.
-- The floating bar sits above the selection with the most used actions: Fit, Remove background, Lock, Duplicate, Delete.
+- The floating bar sits above the selection with the most used actions: Adjust photo, Fill the design, Remove
+  background, Lock, Duplicate, Delete. While a photo is adjusted, a bar at the bottom of the canvas takes its place: Zoom,
+  Reset position, Cancel, Done.
 - Under 900 px wide: strip at the bottom, panels open as sheets from the bottom, one at a time. The strip then also has
   Properties, in place of the right panel.
 
@@ -60,7 +62,8 @@ In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the sh
 lucide for icons.
 
 `NumberField`, `Slider` and `ColorField` report one user change as `onpreview` (many), then `oncommit` or `oncancel`
-(once). Cancel calls `onpreview` with the old value first. Show messages with `toasts.show(message, action?)`.
+(once). Cancel calls `onpreview` with the old value first. Escape cancels, and a `Slider` that goes away commits.
+Show messages with `toasts.show(message, action?)`.
 
 ## Wording
 

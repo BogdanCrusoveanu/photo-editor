@@ -228,6 +228,15 @@ describe('saveNow', () => {
     await pass(0);
     expect(api.puts).toHaveLength(1);
   });
+
+  it('is done with adjusting a photo, which could stay open for long', async () => {
+    const { store, autosave, api } = setUp();
+    store.adjustPhoto('p');
+    store.preview((doc) => moveItems(doc, ['p'], 5, 0));
+    expect(await autosave.saveNow()).toBe(true);
+    expect(api.puts).toHaveLength(1);
+    expect([store.adjusting, store.undoLabel]).toEqual([null, 'Adjust photo']);
+  });
 });
 
 describe('without a connection', () => {

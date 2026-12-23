@@ -108,7 +108,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
 | [050](stories/done/050-add-photos.md) | Add photos to a design | 021, 022, 043 | M | done |
-| [051](stories/todo/051-fit-photo-in-shape.md) | Fit a photo inside any shape | 050 | L | todo |
+| [051](stories/done/051-fit-photo-in-shape.md) | Fit a photo inside any shape | 050 | L | done |
 | [052](stories/todo/052-layers-panel.md) | Layers panel | 043 | M | todo |
 | [053](stories/todo/053-locking.md) | Lock items in place | 052 | S | todo |
 | [054](stories/todo/054-properties-panel.md) | Exact dimensions and properties | 043 | M | todo |

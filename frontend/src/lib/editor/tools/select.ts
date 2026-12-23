@@ -228,9 +228,14 @@ export class SelectTool {
       .filter((node) => node !== undefined);
   }
 
+  /** Whether the canvas is for selecting now, not for the view or for one photo in its frame. */
+  private get isOn() {
+    return this.store.tool === 'select' && this.store.adjusting === null;
+  }
+
   /** What the handles are around, and what two fingers change. */
   private handledNodes() {
-    return this.store.tool === 'select' ? this.selectedNodes().filter(this.movable) : [];
+    return this.isOn ? this.selectedNodes().filter(this.movable) : [];
   }
 
   private movable = (node: Shape) => canTransform(itemOf(node)) && itemOf(node).visible;
@@ -259,6 +264,10 @@ export class SelectTool {
       },
       { signal }
     );
+    // The same as a double tap, for which some browsers send this too.
+    this.container.addEventListener('dblclick', (event) => this.adjust(this.toCanvas(event)), {
+      signal
+    });
     window.addEventListener(
       'pointermove',
       (event) => {
@@ -318,7 +327,7 @@ export class SelectTool {
    */
   press(from: Point, { shift, alt }: Keys, pointerId = -1) {
     const { store } = this;
-    if (this.gesture || store.tool !== 'select') return;
+    if (this.gesture || !this.isOn) return;
     // On a handle too, in case the drag is cancelled.
     this.pointerId = pointerId;
     // A press on a handle is for the handles, which hear of it only after this: Konva listens to
@@ -361,11 +370,11 @@ export class SelectTool {
   /** Adjusts the photo at this point inside its frame. */
   adjust(at: Point) {
     const { store } = this;
-    if (this.gesture || store.tool !== 'select') return;
+    if (this.gesture || !this.isOn) return;
     const item = itemsAt(store.doc, this.toDesign(at))[0];
     // With Shift or Alt the taps can have left it, or gone to what is behind it.
     if (!item || !store.selection.includes(item.id)) return;
-    if (item.kind === 'photo' && item.content) store.mode = { kind: 'adjustPhoto', id: item.id };
+    if (item.kind === 'photo' && item.content) store.adjustPhoto(item.id);
   }
 
   /**
@@ -375,7 +384,7 @@ export class SelectTool {
   pick(at: Point): boolean {
     const { store } = this;
     // A finger that rests on a handle is about to drag it.
-    if (store.tool !== 'select' || this.transformer.isTransforming()) return false;
+    if (!this.isOn || this.transformer.isTransforming()) return false;
     this.cancel();
     const hits = itemsAt(store.doc, this.toDesign(at));
     if (hits.length === 0) return false;
@@ -653,7 +662,7 @@ export class SelectTool {
   /** Outlines where the handles do not show one, locks and the selection rectangle. */
   private marks(): Marks | null {
     const { store, gesture } = this;
-    if (store.tool !== 'select') return null;
+    if (!this.isOn) return null;
     const nodes = this.selectedNodes().filter((node) => itemOf(node).visible);
     const outlineAll = nodes.length > 1 || gesture?.kind === 'move' || gesture?.kind === 'pinch';
     return {
