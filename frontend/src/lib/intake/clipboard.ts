@@ -51,10 +51,13 @@ function typingInto(target: EventTarget | null): boolean {
 export function readClipboard(event: ClipboardEvent): Pasted {
   const data = event.clipboardData;
   if (!data) return { files: [], problem: null };
+  const typing = typingInto(event.target);
+  // Office programs copy a picture of the text beside it. In a text field, the text is meant.
+  if (typing && data.getData('text/plain')) return { files: [], problem: null };
   const files = Array.from(data.files, (file) => namePasted(file));
   if (files.length > 0) return { files, problem: null };
-  // Text with a picture in it, pasted into a text field, is meant as text.
-  if (typingInto(event.target)) return { files: [], problem: null };
+  // So is text with a picture in it.
+  if (typing) return { files: [], problem: null };
   return fromHtml(data.getData('text/html'));
 }
 

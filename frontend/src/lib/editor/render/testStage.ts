@@ -29,6 +29,9 @@ class FakeElement extends EventTarget {
     return child;
   }
   setAttribute() {}
+  contains(other: unknown) {
+    return other === this;
+  }
   setPointerCapture() {}
   remove() {}
   getBoundingClientRect() {

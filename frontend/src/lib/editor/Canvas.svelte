@@ -3,17 +3,23 @@
 
   import { untrack } from 'svelte';
   import type { Point } from '#lib/doc/geometry.ts';
+  import type { DesignDoc } from '#lib/doc/types.ts';
+  import type { LocalImages } from './render/imageCache.ts';
   import { StageController } from './render/StageController.ts';
   import { getEditor } from './store.svelte.ts';
 
   type Props = {
+    /** What to draw, if it is more than the design of the store: also photos that are on their way. */
+    doc?: DesignDoc;
     /** Where a photo is loaded from. */
     urlOf?: (assetId: string) => string;
+    /** Asked first, for photos that need no loading. */
+    imageOf?: LocalImages;
     /** The selection wants its menu, at a point of the window. */
     onmenu?: (at: Point) => void;
   };
 
-  let { urlOf, onmenu }: Props = $props();
+  let { doc, urlOf, imageOf, onmenu }: Props = $props();
 
   const store = getEditor();
   let controller = $state.raw<StageController>();
@@ -27,13 +33,24 @@
     controller?.zoomTo(zoom);
   }
 
+  /** The middle of what is on screen, in design pixels. */
+  export function middle(): Point {
+    return controller?.middle ?? { x: store.doc.width / 2, y: store.doc.height / 2 };
+  }
+
+  /** Where in the design the pointer is, or `null` if it is not over the canvas. */
+  export function pointAt(event: MouseEvent): Point | null {
+    return controller?.pointAt(event) ?? null;
+  }
+
   function stage(node: HTMLDivElement) {
     const created = new StageController(node, {
       store,
       onview: (view) => (store.view = view),
       onmenu: (at) => onmenu?.(at),
-      // Read once: another function must not build the stage again.
-      urlOf: untrack(() => urlOf)
+      // Read once: other functions must not build the stage again.
+      urlOf: untrack(() => urlOf),
+      imageOf: untrack(() => imageOf)
     });
     const resize = new ResizeObserver(([entry]) => {
       const { width, height } = entry!.contentRect;
@@ -48,7 +65,7 @@
     };
   }
 
-  $effect(() => controller?.setDoc(store.doc));
+  $effect(() => controller?.setDoc(doc ?? store.doc));
   $effect(() => controller?.setView(store.view));
   $effect(() => {
     // Both decide which handles show. The document is followed by `setDoc`.

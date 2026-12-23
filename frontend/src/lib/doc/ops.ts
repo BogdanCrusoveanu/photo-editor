@@ -174,7 +174,7 @@ function withValues(item: Item, values: Partial<Item>): Item {
 }
 
 /** Positions, sizes and angles are kept to 0.01. */
-const round = (value: number) => Math.round(value * 100) / 100;
+export const round = (value: number) => Math.round(value * 100) / 100;
 
 /** Keeps single numbers inside their limits. Undefined means: leave the old value. */
 function fitValue(key: string, value: unknown): unknown {

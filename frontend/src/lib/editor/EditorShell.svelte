@@ -8,9 +8,14 @@
   import type { Design } from '#lib/api/generated/Design.ts';
   import { APP_NAME } from '#lib/app.ts';
   import type { DesignDoc } from '#lib/doc/types.ts';
+  import { readClipboard } from '#lib/intake/clipboard.ts';
+  import { dropTarget } from '#lib/intake/drop.ts';
+  import { pickFiles } from '#lib/intake/pick.ts';
+  import { PhotoLibrary } from '#lib/library/photos.svelte.ts';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
+  import { PHOTO_DRAG, PhotoAdder } from './addPhotos.svelte.ts';
   import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
   import type { Shell } from './commands.ts';
@@ -19,11 +24,13 @@
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
-  import { Keyboard } from './shortcuts.ts';
+  import PhotosPanel from './panels/PhotosPanel.svelte';
+  import { isDialogOpen, Keyboard } from './shortcuts.ts';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import { EditorStore, setEditor } from './store.svelte.ts';
   import ToolStrip from './ToolStrip.svelte';
   import TopBar from './TopBar.svelte';
+  import UploadRings from './UploadRings.svelte';
 
   type Props = { design: Design; doc: DesignDoc };
   let { design, doc }: Props = $props();
@@ -65,12 +72,56 @@
     untrack(() => autosave.changed());
   });
 
+  const library = new PhotoLibrary();
+  /** The "Try again" of messages, which means nothing once this design is closed. */
+  const offers = new WeakSet<object>();
+  const photos = new PhotoAdder(store, {
+    middle: () => canvas!.middle(),
+    onuploaded: (photo) => library.add(photo),
+    report: (message, action) => {
+      if (action) offers.add(action);
+      toasts.show(message, action);
+    }
+  });
+  const shown = $derived(photos.shown);
+  onDestroy(() => {
+    photos.cancelAll();
+    for (const { id, action } of toasts.list) if (action && offers.has(action)) toasts.dismiss(id);
+  });
+  $effect(() => {
+    if (!store.isChanging && !store.live) untrack(() => photos.release());
+  });
+
+  function onpaste(event: ClipboardEvent) {
+    if (isDialogOpen()) return;
+    const { files, problem } = readClipboard(event);
+    if (files.length > 0 || problem) event.preventDefault();
+    if (problem) toasts.show(problem);
+    photos.addFiles(files);
+  }
+
+  /** What is dropped beside the canvas goes to its middle. */
+  const targetOf = (event: DragEvent) => photos.targetAt(canvas!.pointAt(event));
+
+  function dropFiles(files: File[], event: DragEvent) {
+    photos.addFiles(files, targetOf(event));
+  }
+
+  /** A photo from the panel. */
+  function dropPhoto(_files: File[], event: DragEvent) {
+    const { dragged } = photos;
+    if (dragged && !library.isGoing(dragged.id)) photos.addAsset(dragged, targetOf(event));
+  }
+
   let helpOpen = $state(false);
   const shell: Shell = {
     zoomTo: (zoom) => canvas?.zoomTo(zoom),
     fit: () => canvas?.fit(),
     save: () => autosave.saveNow(),
-    showShortcuts: () => (helpOpen = true)
+    showShortcuts: () => (helpOpen = true),
+    addPhotos: async () => photos.addFiles(await pickFiles()),
+    replacePhoto: async (id) =>
+      photos.addFiles(await pickFiles({ multiple: false }), { kind: 'replace', id })
   };
   const keyboard = new Keyboard(store, shell);
 
@@ -79,9 +130,10 @@
   /** Whether that waits for a save. */
   let waiting = false;
   let confirmLeave = $state(false);
+  let confirmStop = $state(false);
 
   beforeNavigate((navigation) => {
-    if (!autosave.dirty) return;
+    if (!autosave.dirty && !photos.busy) return;
     // When the page is being closed, this shows the browser's warning.
     navigation.cancel();
     if (navigation.willUnload || !navigation.to) return;
@@ -91,10 +143,12 @@
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- an address from the router
       else goto(url);
     };
-    if (!waiting) saveAndLeave();
+    if (photos.busy) confirmStop = true;
+    else saveAndLeave();
   });
 
   async function saveAndLeave() {
+    if (waiting) return;
     waiting = true;
     try {
       // A conflict that was left open has been asked about before. Then there must be a way out.
@@ -141,6 +195,7 @@
   onfocusin={keyboard.focus}
   onpointerdown={keyboard.press}
   onblur={keyboard.release}
+  {onpaste}
 />
 
 <!-- What each panel holds comes with the story that builds it. -->
@@ -153,6 +208,8 @@
         Design, {store.doc.width} × {store.doc.height} px
       {/if}
     </p>
+  {:else if panel === 'photos'}
+    <PhotosPanel {library} {photos} {autosave} {shell} />
   {:else}
     <p class="text-muted">Nothing here yet.</p>
   {/if}
@@ -168,7 +225,8 @@
   </aside>
 {/snippet}
 
-<div class="flex h-dvh flex-col overflow-hidden">
+<!-- All of it takes files: the browser would open one that lands beside the canvas. -->
+<div class="flex h-dvh flex-col overflow-hidden" {@attach dropTarget(dropFiles)}>
   <TopBar {name} {narrow} {autosave} {shell} onrename={rename} />
 
   <!-- Reversed when narrow, which puts the strip at the bottom. -->
@@ -180,9 +238,19 @@
 
     <main class="relative min-h-0 min-w-0 flex-1">
       <h1 class="sr-only">{name}</h1>
-      <Canvas bind:this={canvas} onmenu={(at) => itemMenu?.show(at)} />
-      <FloatingBar />
-      <ItemMenu bind:this={itemMenu} />
+      <!-- Without the panels, so that a photo can be put back there. Isolated, so that the highlight
+        stays under the sheet. -->
+      <div class="absolute inset-0 isolate" {@attach dropTarget(dropPhoto, PHOTO_DRAG)}>
+        <Canvas
+          bind:this={canvas}
+          doc={shown.doc}
+          imageOf={photos.imageOf}
+          onmenu={(at) => itemMenu?.show(at)}
+        />
+        <UploadRings {photos} arriving={shown.arriving} />
+        <FloatingBar />
+      </div>
+      <ItemMenu bind:this={itemMenu} {shell} />
 
       {#if narrow && panels.sheet}
         <section
@@ -211,6 +279,16 @@
 
 <ShortcutsDialog bind:open={helpOpen} />
 <ConflictDialog {autosave} {name} />
+<ConfirmDialog
+  bind:open={confirmStop}
+  title="Stop adding photos?"
+  message="Your photos are still being uploaded, and leaving stops that."
+  confirmLabel="Stop and leave"
+  onconfirm={() => {
+    photos.cancelAll();
+    saveAndLeave();
+  }}
+/>
 <ConfirmDialog
   bind:open={confirmLeave}
   title="Leave without saving?"

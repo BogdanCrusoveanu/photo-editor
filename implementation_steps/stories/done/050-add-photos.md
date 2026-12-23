@@ -24,7 +24,15 @@ Photos get onto the design by paste, drop, file picker or from the library, stac
 
 ## Done when
 
-- [ ] Paste into an empty circle design fills the circle; a second paste lands on top, smaller
-- [ ] A transparent PNG shows what is behind it
-- [ ] Five dropped files, one of them broken: four appear, one message explains the fifth
-- [ ] One undo removes all photos added together; redo brings them back without a new upload
+- [x] Paste into an empty circle design fills the circle; a second paste lands on top, smaller
+- [x] A transparent PNG shows what is behind it
+- [x] Five dropped files, one of them broken: four appear, one message explains the fifth
+- [x] One undo removes all photos added together; redo brings them back without a new upload
+
+## Notes
+
+- `addPhotos.ts` became `addPhotos.svelte.ts`. New: `lib/doc/photos.ts`, `lib/library/photos.svelte.ts`, `UploadRings`.
+- Also touched: `commands`, `shortcuts` (P, F), `history`, `store`, `StageController`, `imageCache`, `Canvas`, `EditorShell`,
+  `FloatingBar`, `ItemMenu`, and in `lib/intake` the queue, `dropTarget`, `pickFiles` and pasting into a field.
+- Photos added together go into the design when the last upload has ended. The ring also cancels its photo.
+- Tried by hand in Chromium only, with made-up paste and file-drop events; the drag from the panel was a real one.

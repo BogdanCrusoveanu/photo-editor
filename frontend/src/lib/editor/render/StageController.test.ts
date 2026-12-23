@@ -67,6 +67,8 @@ function setup(...items: Item[]) {
   };
   return {
     store,
+    controller,
+    container,
     menus,
     play,
     /** A mouse or a pen, with its button down until `up`. */
@@ -521,5 +523,41 @@ describe('mouse and trackpad', () => {
     send('gesturechange', { ...at, scale: 4 });
     send('gestureend', { ...at, scale: 4 });
     expect(store.view.zoom).toBeCloseTo(2);
+  });
+});
+
+test('a photo that is added while the button is down stays selected', () => {
+  const { store, point, select } = setup(shape('a', 300, 300), shape('b', 700, 700));
+  select('b');
+  point('down', 300, 300);
+  expect(store.selection).toEqual(['a']);
+  store.commit('Add photo', (doc) => ({ ...doc, items: [...doc.items, shape('new', 500, 500)] }));
+  select('new');
+  expect(store.selection).toEqual(['new']);
+  point('up', 300, 300);
+  expect(store.selection).toEqual(['new']);
+});
+
+describe('points for what is dropped', () => {
+  test('are those of the design, whatever the zoom', () => {
+    const { controller, store, container } = setup();
+    controller.zoomTo(2);
+    const { x, y } = store.view;
+    expect(controller.middle).toEqual({ x: (500 - x) / 2, y: (500 - y) / 2 });
+    const over = (target: unknown) =>
+      controller.pointAt({ target, clientX: x + 40, clientY: y + 60 } as unknown as MouseEvent);
+    expect(over(container)).toEqual({ x: 20, y: 30 });
+    expect(over({})).toBeNull();
+  });
+
+  test('do not exist before there is room for the design', () => {
+    const { container } = installFakeDom();
+    const store = new EditorStore(createDoc({ width: 1000, height: 1000 }));
+    const controller = new StageController(container, { store, onview: () => {}, urlOf: () => '' });
+    close = () => controller.destroy();
+    controller.setDoc(store.doc);
+    expect(controller.middle).toBeNull();
+    const event = { target: container, clientX: 40, clientY: 60 } as unknown as MouseEvent;
+    expect(controller.pointAt(event)).toBeNull();
   });
 });

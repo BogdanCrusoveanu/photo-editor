@@ -229,3 +229,71 @@ test('500 random edits can all be undone, back to the first document', () => {
   expect(store.doc).toBe(first);
   expect(store.canUndo).toBe(false);
 });
+
+test('knows every document that can come back', () => {
+  const store = new EditorStore(sample());
+  const first = store.doc;
+  store.commit('Move', move(10));
+  const second = store.doc;
+  store.commit('Move', move(10));
+  const third = store.doc;
+  store.undo();
+  expect(new Set(store.reachable)).toEqual(new Set([first, second, third]));
+  store.begin('Move');
+  store.preview(move(30));
+  expect(store.reachable).toContain(store.doc);
+  expect(store.reachable).toContain(second);
+  store.end('Move');
+  // A new step takes the place of what redo had.
+  expect(store.reachable).not.toContain(third);
+});
+
+describe('rewrite', () => {
+  const rename = (doc: DesignDoc) => renameItem(doc, 'a', 'New');
+
+  test('changes the design and what undo and redo go to, without a step', () => {
+    const store = new EditorStore(sample());
+    store.commit('Move', move(10));
+    store.commit('Move', move(10));
+    store.undo();
+    store.selection = ['b'];
+    store.rewrite(rename);
+    expect(store.doc.items[0]).toMatchObject({ name: 'New', x: 10 });
+    expect(store.selection).toEqual(['b']);
+    store.redo();
+    expect(store.doc.items[0]).toMatchObject({ name: 'New', x: 20 });
+    store.undo();
+    store.undo();
+    expect(store.doc.items[0]).toMatchObject({ name: 'New', x: 0 });
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('keeps the very same document if there is nothing to change', () => {
+    const store = new EditorStore(sample());
+    const { doc } = store;
+    store.rewrite((doc) => doc);
+    expect(store.doc).toBe(doc);
+  });
+
+  test('reaches a change that is open, which goes on', () => {
+    const store = new EditorStore(sample());
+    store.begin('Move');
+    store.preview(move(10));
+    store.rewrite(rename);
+    expect(store.isChanging).toBe(true);
+    expect(store.doc.items[0]).toMatchObject({ name: 'New', x: 10 });
+    store.preview(move(20));
+    expect(store.doc.items[0]).toMatchObject({ name: 'New', x: 20 });
+    store.cancel();
+    expect(store.doc.items[0]).toMatchObject({ name: 'New', x: 0 });
+  });
+
+  test('is not taken for the change that is open', () => {
+    const store = new EditorStore(sample());
+    store.begin('Move');
+    store.rewrite(rename);
+    store.end('Move');
+    expect(store.doc.items[0]).toMatchObject({ name: 'New' });
+    expect(store.canUndo).toBe(false);
+  });
+});

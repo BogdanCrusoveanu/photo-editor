@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canReadClipboard, readClipboard, readClipboardItems } from './clipboard.ts';
 
-function paste(files: File[], html = '', target: object | null = null) {
-  const clipboardData = { files, getData: (type: string) => (type === 'text/html' ? html : '') };
+function paste(files: File[], html = '', target: object | null = null, text = '') {
+  const data: Record<string, string> = { 'text/html': html, 'text/plain': text };
+  const clipboardData = { files, getData: (type: string) => data[type] ?? '' };
   return readClipboard({ clipboardData, target } as unknown as ClipboardEvent);
 }
 
@@ -31,6 +32,14 @@ describe('readClipboard', () => {
     expect(paste([], '<b>hello</b>')).toEqual({ files: [], problem: null });
     const field = { tagName: 'INPUT' };
     expect(paste([], '<img src="https://a/b.png">', field).problem).toBeNull();
+  });
+
+  it('leaves the text of an office program to a text field, and not the picture of it', () => {
+    const picture = new File(['x'], 'image.png', { type: 'image/png' });
+    const field = { tagName: 'INPUT' };
+    expect(paste([picture], '', field, 'Cell').files).toEqual([]);
+    expect(paste([picture], '', null, 'Cell').files).toHaveLength(1);
+    expect(paste([picture], '', field).files).toHaveLength(1);
   });
 });
 

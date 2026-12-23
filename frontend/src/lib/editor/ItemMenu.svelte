@@ -4,9 +4,11 @@
   import type { Point } from '#lib/doc/geometry.ts';
   import PointMenu from '#lib/ui/PointMenu.svelte';
   import type { MenuItem } from '#lib/ui/MenuItems.svelte';
-  import { commands } from './commands.ts';
+  import { commands, selectedPhoto, type Command, type CommandId, type Shell } from './commands.ts';
   import { keysOf } from './shortcuts.ts';
   import { getEditor } from './store.svelte.ts';
+
+  let { shell }: { shell: Shell } = $props();
 
   const store = getEditor();
   let menu = $state<PointMenu>();
@@ -15,20 +17,21 @@
     menu?.show(at);
   }
 
-  type Id = 'duplicate' | 'delete' | 'forward' | 'backward' | 'toFront' | 'toBack';
-
-  function entry(id: Id, danger = false): MenuItem {
-    const command = commands[id];
+  function entry(id: CommandId, danger = false): MenuItem {
+    const command: Command = commands[id];
     return {
       label: command.label,
       shortcut: keysOf(id),
       disabled: !command.isEnabled(store),
       danger,
-      onselect: () => command.run(store)
+      onselect: () => command.run(store, shell)
     };
   }
 
   const items = $derived<MenuItem[]>([
+    ...(selectedPhoto(store)
+      ? [entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
+      : []),
     entry('duplicate'),
     'separator',
     entry('toFront'),

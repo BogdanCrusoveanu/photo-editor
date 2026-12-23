@@ -230,7 +230,14 @@ describe('the keyboard', () => {
       ]
     });
     const store = new EditorStore(doc, { now: () => time });
-    const shell = { zoomTo: vi.fn(), fit: vi.fn(), save: vi.fn(), showShortcuts: vi.fn() };
+    const shell = {
+      zoomTo: vi.fn(),
+      fit: vi.fn(),
+      save: vi.fn(),
+      showShortcuts: vi.fn(),
+      addPhotos: vi.fn(),
+      replacePhoto: vi.fn()
+    };
     const keyboard = new Keyboard(store, shell satisfies Shell, 'other');
     const send = (type: 'down' | 'up', press: Press) => {
       const preventDefault = vi.fn();

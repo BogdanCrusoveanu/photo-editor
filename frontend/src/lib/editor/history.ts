@@ -58,6 +58,11 @@ export class History {
     this.last = coalesce === undefined ? null : { key: coalesce, time };
   }
 
+  /** The documents that undo and redo can bring back. */
+  get docs(): DesignDoc[] {
+    return [...this.past, ...this.future].map((entry) => entry.doc);
+  }
+
   /** The state to show instead of `current`, or `undefined` when there is nothing to undo. */
   undo(current: Snapshot): Snapshot | undefined {
     return this.step(this.past, this.future, current);
@@ -65,6 +70,13 @@ export class History {
 
   redo(current: Snapshot): Snapshot | undefined {
     return this.step(this.future, this.past, current);
+  }
+
+  /** Changes the documents that are kept, for what undo and redo must not bring back. */
+  rewrite(edit: (doc: DesignDoc) => DesignDoc) {
+    const change = (entry: Entry) => ({ ...entry, doc: edit(entry.doc) });
+    this.past = this.past.map(change);
+    this.future = this.future.map(change);
   }
 
   clear() {

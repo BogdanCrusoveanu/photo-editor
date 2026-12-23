@@ -1,8 +1,10 @@
 // What the user can do in the editor. Buttons, menus and shortcuts all run these, never an edit directly.
 // The keys for them are in `shortcuts.ts`.
 
+import { fillDesign } from '#lib/doc/photos.ts';
 import {
   canDelete,
+  canEdit,
   canSelectOnCanvas,
   canTransform,
   duplicateItems,
@@ -10,7 +12,7 @@ import {
   removeItems,
   reorderItems
 } from '#lib/doc/ops.ts';
-import type { DesignDoc } from '#lib/doc/types.ts';
+import type { DesignDoc, PhotoItem } from '#lib/doc/types.ts';
 import type { EditorStore, Tool } from './store.svelte.ts';
 
 /** What a command can ask of the editor around the store. */
@@ -20,6 +22,9 @@ export interface Shell {
   fit(): void;
   save(): void;
   showShortcuts(): void;
+  /** Lets the user choose files. */
+  addPhotos(): void;
+  replacePhoto(id: string): void;
 }
 
 export interface Command {
@@ -36,6 +41,13 @@ const ZOOM_STEP = 1.25;
 /** What "select all" takes: not what is hidden, and not what only the layers panel can select. */
 const selectable = (store: EditorStore) =>
   store.doc.items.filter((item) => item.visible && canSelectOnCanvas(item));
+
+/** The selected item, if it is one photo. An empty frame is none. */
+export function selectedPhoto({ doc, selection }: EditorStore): PhotoItem | null {
+  if (selection.length !== 1) return null;
+  const item = doc.items.find((item) => item.id === selection[0]);
+  return item?.kind === 'photo' && item.content ? item : null;
+}
 
 function reorder(id: string, label: string, to: 'front' | 'back' | 'forward' | 'backward') {
   const edit = (doc: DesignDoc, store: EditorStore) => reorderItems(doc, store.selection, to);
@@ -69,6 +81,12 @@ function chooseTool(id: string, label: string, tool: Tool) {
       store.tool = tool;
     }
   } satisfies Command;
+}
+
+/** The design with the selected photo as large as it is, or the same one if there is nothing to do. */
+function filled(store: EditorStore) {
+  const photo = selectedPhoto(store);
+  return photo ? fillDesign(store.doc, photo.id) : store.doc;
 }
 
 export const commands = {
@@ -123,6 +141,30 @@ export const commands = {
     run: (store) => {
       store.selection = [];
     }
+  },
+  addPhotos: {
+    id: 'addPhotos',
+    label: 'Add photos',
+    isEnabled: (store) => store.live === null,
+    run: (_, shell) => shell.addPhotos()
+  },
+  replacePhoto: {
+    id: 'replacePhoto',
+    label: 'Replace photo',
+    isEnabled: (store) => {
+      const photo = selectedPhoto(store);
+      return photo !== null && canEdit(photo);
+    },
+    run: (store, shell) => {
+      const photo = selectedPhoto(store);
+      if (photo) shell.replacePhoto(photo.id);
+    }
+  },
+  fillDesign: {
+    id: 'fillDesign',
+    label: 'Fill the design with the photo',
+    isEnabled: (store) => filled(store) !== store.doc,
+    run: (store) => store.commit('Fill the design', () => filled(store))
   },
   nudgeLeft: nudge('nudgeLeft', -1, 0),
   nudgeRight: nudge('nudgeRight', 1, 0),

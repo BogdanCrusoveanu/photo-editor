@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { dropTarget } from './drop.ts';
+import { dropTarget, OWN_DATA } from './drop.ts';
 
 /** Stands in for the element: the tests run without a DOM. */
 class Area extends EventTarget {
@@ -13,10 +13,10 @@ class Area extends EventTarget {
   }
 }
 
-function setup() {
+function setup(type?: string) {
   const area = new Area();
   const onfiles = vi.fn();
-  dropTarget(onfiles)(area as unknown as HTMLElement);
+  dropTarget(onfiles, type)(area as unknown as HTMLElement);
   /** Returns whether the browser's own handling was stopped. */
   function drag(type: string, types: string[], files: string[] = [], to: unknown = null) {
     const event = new Event(type, { cancelable: true });
@@ -34,7 +34,7 @@ describe('dropTarget', () => {
     expect(area.dropping).toBe(true);
     drag('drop', ['Files'], ['a', 'b']);
     expect(area.dropping).toBe(false);
-    expect(onfiles).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+    expect(onfiles).toHaveBeenCalledExactlyOnceWith(['a', 'b'], expect.any(Event));
   });
 
   it('stays highlighted over a child, and not outside', () => {
@@ -46,10 +46,30 @@ describe('dropTarget', () => {
     expect(area.dropping).toBe(false);
   });
 
-  it('ignores a drag without files', () => {
+  it('takes another kind of data instead, if it is given one', () => {
+    const { area, onfiles, drag } = setup('own/type');
+    expect(drag('dragover', ['Files'])).toBe(false);
+    expect(drag('drop', ['Files'], ['a'])).toBe(false);
+    expect(area.dropping).toBe(false);
+    expect(drag('dragover', ['own/type'])).toBe(true);
+    expect(area.dropping).toBe(true);
+    drag('drop', ['own/type']);
+    expect(onfiles).toHaveBeenCalledExactlyOnceWith([], expect.any(Event));
+  });
+
+  it('takes no files that a browser adds to something of the page', () => {
     const { area, onfiles, drag } = setup();
-    expect(drag('dragover', ['text/plain'])).toBe(false);
-    expect(drag('drop', ['text/plain'])).toBe(false);
+    const types = [`${OWN_DATA}photo`, 'Files'];
+    expect(drag('dragover', types)).toBe(false);
+    expect(drag('drop', types, ['a'])).toBe(false);
+    expect(area.dropping).toBe(false);
+    expect(onfiles).not.toHaveBeenCalled();
+  });
+
+  it.each(['text/plain', 'own/type'])('ignores %s without files', (type) => {
+    const { area, onfiles, drag } = setup();
+    expect(drag('dragover', [type])).toBe(false);
+    expect(drag('drop', [type])).toBe(false);
     expect(area.dropping).toBe(false);
     expect(onfiles).not.toHaveBeenCalled();
   });

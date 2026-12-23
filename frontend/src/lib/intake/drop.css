@@ -1,4 +1,15 @@
-[data-dropping] {
+/* Drawn on top of what the area holds, which may cover an outline of the area itself. */
+@layer base {
+  [data-dropping] {
+    position: relative;
+  }
+}
+
+[data-dropping]::after {
+  position: absolute;
+  inset: 4px;
+  z-index: 30;
   outline: 2px dashed var(--accent);
-  outline-offset: -4px;
+  content: '';
+  pointer-events: none;
 }

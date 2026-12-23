@@ -22,6 +22,7 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
     shortcuts: [
       { command: 'undo', keys: ['Mod+Z'], repeats: true },
       { command: 'redo', keys: ['Mod+Shift+Z', 'Mod+Y'], repeats: true },
+      { command: 'addPhotos', keys: ['P'] },
       { command: 'duplicate', keys: ['Mod+D'] },
       { command: 'delete', keys: ['Delete', 'Backspace'] },
       { command: 'selectAll', keys: ['Mod+A'] },
@@ -31,6 +32,7 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
   {
     name: 'Arrange',
     shortcuts: [
+      { command: 'fillDesign', keys: ['F'] },
       { command: 'nudgeLeft', keys: ['ArrowLeft'], repeats: true },
       { command: 'nudgeRight', keys: ['ArrowRight'], repeats: true },
       { command: 'nudgeUp', keys: ['ArrowUp'], repeats: true },
@@ -195,7 +197,7 @@ export function searchShortcuts(query: string, platform = PLATFORM): HelpGroup[]
     .filter(({ rows }) => rows.length > 0);
 }
 
-const isDialogOpen = () => document.querySelector('[aria-modal="true"]') !== null;
+export const isDialogOpen = () => document.querySelector('[aria-modal="true"]') !== null;
 
 /** Runs the commands for the keys. One for each open editor, which passes it the window's events. */
 export class Keyboard {

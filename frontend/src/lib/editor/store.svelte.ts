@@ -63,6 +63,11 @@ export class EditorStore {
     return this.steps.redo;
   }
 
+  /** The design as it is now, and every document that undo, redo or `cancel` can bring back. */
+  get reachable(): DesignDoc[] {
+    return [this.doc, ...(this.pending ? [this.pending.doc] : []), ...this.history.docs];
+  }
+
   /** One edit as one undo step. An edit that returns the same document adds none. */
   commit(label: string, edit: Edit, opts: { coalesce?: string } = {}) {
     this.finish();
@@ -112,6 +117,19 @@ export class EditorStore {
   redo() {
     this.finish();
     this.restore(this.history.redo(this));
+  }
+
+  /**
+   * Changes the design as it is now and everything that undo, redo or `cancel` go to, without an undo
+   * step. For something that is gone for good, such as a deleted photo.
+   */
+  rewrite(edit: Edit) {
+    const { doc, pending } = this;
+    const next = edit(doc);
+    this.history.rewrite(edit);
+    // Still the same document if nothing was previewed, so that `end` adds no step.
+    if (pending) this.pending = { ...pending, doc: pending.doc === doc ? next : edit(pending.doc) };
+    if (next !== doc) this.show(next, this.selection);
   }
 
   /** Ends a change that is still open, so that nothing else gets mixed into it. */

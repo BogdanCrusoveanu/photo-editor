@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ApiError, type UploadOptions } from '../api/client.ts';
 import type { Asset } from '../api/generated/Asset.ts';
-import { UploadQueue } from './upload.svelte.ts';
+import { UploadQueue, type UploadItem } from './upload.svelte.ts';
 
 type Call = {
   name: string;
@@ -14,8 +14,10 @@ const settled = () => new Promise<void>((resolve) => setTimeout(resolve));
 
 function setup() {
   const calls: Call[] = [];
-  const uploaded = vi.fn();
-  const queue = new UploadQueue(uploaded, (file, options) => {
+  /** What was reported: the name and the state. */
+  const settledAs: string[] = [];
+  const report = ({ file, state }: UploadItem) => void settledAs.push(`${file.name} ${state}`);
+  const queue = new UploadQueue(report, (file, options) => {
     return new Promise<Asset>((resolve, reject) => {
       calls.push({
         name: file.name,
@@ -27,7 +29,7 @@ function setup() {
   });
   const states = () => queue.items.map((item) => item.state);
   const sent = () => calls.map((call) => call.name);
-  return { queue, calls, uploaded, states, sent };
+  return { queue, calls, settledAs, states, sent };
 }
 
 const photos = (...names: string[]) =>
@@ -35,15 +37,17 @@ const photos = (...names: string[]) =>
 
 describe('UploadQueue', () => {
   it('runs three at a time, in order', async () => {
-    const { queue, calls, uploaded, states, sent } = setup();
-    queue.uploadPhotos(photos('a', 'b', 'c', 'd'));
+    const { queue, calls, settledAs, states, sent } = setup();
+    const added = queue.uploadPhotos(photos('a', 'b', 'c', 'd'));
+    expect(added).toEqual(queue.items.map((item) => item.id));
     queue.uploadPhotos(photos('e'));
     expect(sent()).toEqual(['a', 'b', 'c']);
 
     await calls[1]!.finish();
     expect(sent()).toEqual(['a', 'b', 'c', 'd']);
     expect(states()).toEqual(['uploading', 'done', 'uploading', 'uploading', 'waiting']);
-    expect(uploaded).toHaveBeenCalledExactlyOnceWith({ name: 'b' });
+    expect(settledAs).toEqual(['b done']);
+    expect(queue.items[1]!.asset).toEqual({ name: 'b' });
   });
 
   it('sends nothing for a refused file, and uploads the others', () => {
@@ -56,7 +60,7 @@ describe('UploadQueue', () => {
   });
 
   it('goes on after a failure, and can retry it', async () => {
-    const { queue, calls, states, sent } = setup();
+    const { queue, calls, settledAs, states, sent } = setup();
     queue.uploadPhotos(photos('a', 'b', 'c', 'd'));
     await calls[0]!.fail(new ApiError(500, 'INTERNAL', 'Broken.'));
     expect(queue.items[0]!).toMatchObject({ state: 'failed', error: 'Broken.' });
@@ -66,6 +70,8 @@ describe('UploadQueue', () => {
     expect(states()[0]).toBe('waiting');
     await calls[1]!.finish();
     expect(sent()).toEqual(['a', 'b', 'c', 'd', 'a']);
+    await calls[4]!.finish();
+    expect(settledAs).toEqual(['a failed', 'b done', 'a done']);
   });
 
   it('does not offer to retry what the server would refuse again', async () => {
@@ -78,7 +84,7 @@ describe('UploadQueue', () => {
   });
 
   it('cancels, and ignores what the cancelled call still reports', async () => {
-    const { queue, calls, uploaded, states } = setup();
+    const { queue, calls, settledAs, states } = setup();
     queue.uploadPhotos(photos('a'));
     const id = queue.items[0]!.id;
     queue.cancel(id);
@@ -89,7 +95,7 @@ describe('UploadQueue', () => {
     await calls[0]!.fail(new Error('aborted'));
     expect(queue.items[0]!).toMatchObject({ state: 'uploading', progress: 0, error: null });
     expect(states()).toEqual(['uploading']);
-    expect(uploaded).not.toHaveBeenCalled();
+    expect(settledAs).toEqual(['a cancelled']);
   });
 
   it('cancels everything without starting what waits', () => {

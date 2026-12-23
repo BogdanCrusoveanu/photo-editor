@@ -15,6 +15,8 @@
   document is the saved one again and the 10 s limit starts over. The save then comes 1.5 s after `end`, not at once. With
   `Math.random()` this happens in about 2 of 100 runs.
 
+- The test "waits for the end of an open change" fails for the same reason, with `expected true to be false`: seen in 050.
+
 ## Done when
 
 - [ ] `preview` uses fixed moves that always change the document

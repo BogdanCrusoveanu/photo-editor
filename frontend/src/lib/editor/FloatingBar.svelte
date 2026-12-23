@@ -2,20 +2,23 @@
   // The most used actions, above the selection. It also shows the size or angle during a drag.
 
   import Copy from '@lucide/svelte/icons/copy';
+  import Expand from '@lucide/svelte/icons/expand';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { normalizeAngle, rotatedBounds, uniteBoxes } from '#lib/doc/geometry.ts';
   import IconButton from '#lib/ui/IconButton.svelte';
-  import { commands } from './commands.ts';
+  import { commands, selectedPhoto } from './commands.ts';
   import { barPosition } from './floating.ts';
   import { keysOf } from './shortcuts.ts';
   import { getEditor } from './store.svelte.ts';
 
   const store = getEditor();
 
-  const actions = [
+  const photoActions = [{ id: 'fillDesign', icon: Expand }] as const;
+  const anyActions = [
     { id: 'duplicate', icon: Copy },
     { id: 'delete', icon: Trash2 }
   ] as const;
+  const actions = $derived(selectedPhoto(store) ? [...photoActions, ...anyActions] : anyActions);
 
   let width = $state(0);
   let height = $state(0);

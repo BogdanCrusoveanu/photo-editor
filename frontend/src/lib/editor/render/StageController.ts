@@ -13,7 +13,7 @@ import type { EditorStore } from '../store.svelte.ts';
 import { TouchGestures, wheelGesture, type Gesture, type Keys } from '../tools/gestures.ts';
 import { SelectTool } from '../tools/select.ts';
 import { paintFill } from './drawItem.ts';
-import { ImageCache } from './imageCache.ts';
+import { ImageCache, type LocalImages } from './imageCache.ts';
 import { syncItems, type ItemNodes } from './items.ts';
 import { clampView, fitView, zoomAt, type Size, type View } from './view.ts';
 
@@ -34,6 +34,8 @@ export type StageOptions = {
   onmenu?: (at: Point) => void;
   /** Where a photo is loaded from. */
   urlOf?: (assetId: string) => string;
+  /** Asked first, for photos that need no loading. */
+  imageOf?: LocalImages;
 };
 
 /** Stages that exist, to check that closing an editor leaves none behind. */
@@ -92,12 +94,12 @@ export class StageController {
 
   constructor(
     private readonly container: HTMLDivElement,
-    { store, onview, onmenu, urlOf }: StageOptions
+    { store, onview, onmenu, urlOf, imageOf }: StageOptions
   ) {
     this.store = store;
     this.onview = onview;
     this.onmenu = onmenu;
-    this.images = new ImageCache(() => this.content.batchDraw(), urlOf);
+    this.images = new ImageCache(() => this.content.batchDraw(), urlOf, imageOf);
     this.stage = new Stage({ container, width: 0, height: 0 });
 
     this.group = new Group({
@@ -139,6 +141,10 @@ export class StageController {
     this.watchPixelRatio();
   }
 
+  /**
+   * What to draw: the design of the store, also with photos in it that are still on their way. The
+   * tools work on the one of the store.
+   */
   setDoc(doc: DesignDoc) {
     const previous = this.doc;
     if (doc === previous) return;
@@ -193,6 +199,17 @@ export class StageController {
     if (!this.view) return;
     const { zoom, x, y } = this.view;
     this.changeView({ zoom, x: x + dx, y: y + dy });
+  }
+
+  /** The middle of what is on screen, in design pixels, or `null` before the design was fitted. */
+  get middle(): Point | null {
+    return this.toDesign({ x: this.size.width / 2, y: this.size.height / 2 });
+  }
+
+  /** Where in the design the pointer is, or `null` if it is on something else than the canvas. */
+  pointAt(event: MouseEvent): Point | null {
+    if (!this.container.contains(event.target as Node | null)) return null;
+    return this.toDesign(this.toCanvas(event));
   }
 
   destroy() {
@@ -251,6 +268,11 @@ export class StageController {
   private toCanvas({ clientX, clientY }: { clientX: number; clientY: number }): Point {
     const box = this.container.getBoundingClientRect();
     return { x: clientX - box.left, y: clientY - box.top };
+  }
+
+  private toDesign({ x, y }: Point): Point | null {
+    const { view } = this;
+    return view && { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom };
   }
 
   /** A menu for what is at this point of the canvas. */

@@ -11,7 +11,9 @@
   import { toasts } from '#lib/ui/toasts.svelte.ts';
 
   let added = $state.raw<Asset[]>([]);
-  const queue = new UploadQueue((asset) => (added = [...added, asset]));
+  const queue = new UploadQueue(({ asset }) => {
+    if (asset) added = [...added, asset];
+  });
   onDestroy(() => queue.cancelAll());
 
   const add = (files: File[]) => queue.uploadPhotos(files);

@@ -15,6 +15,8 @@ live = $state.raw<Live | null>(null);         // only during a drag or pinch: ki
 commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
 begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void     // plus isChanging, in between
 undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoLabel
+rewrite(edit): void                   // every state there is, without an undo step
+reachable: DesignDoc[]                // the design, and all that undo, redo or cancel can bring back
 ```
 
 ## Undo
@@ -27,6 +29,8 @@ undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoL
 - `coalesce`: calls with the same key within 600 ms share one entry (arrow-key nudges, typing in a number field).
 - Undo restores document and selection. It never changes zoom, tool or saved state on the server.
 - Uploads are not undone, only their use in the design.
+- When a photo is deleted for good, `rewrite` empties its frames in the design and in all kept documents, and
+  `PhotoAdder.forget` keeps it from being added again. A design with a photo that the server does not have cannot be saved.
 
 ## Saving
 
@@ -81,6 +85,22 @@ pixels of the canvas. Zoom range 5% to 1600%.
 when ready. While loading, draw a light grey frame. If loading fails, draw the frame with a broken-image icon and "Retry".
 Browsers apply EXIF orientation when drawing, which matches the width and height the server stores.
 
+`imageOf` is asked first, for photos that need no loading: those that were added from a file, for as long as the design or
+undo can show them.
+
+## Adding photos
+
+`lib/editor/addPhotos.svelte.ts` exports `class PhotoAdder`, one per open design, made by `EditorShell`.
+
+- `addFiles(files, target?)` uploads, then adds everything that arrived as one undo step. `addAsset` is for a photo that
+  the server has. `targetAt(point)` says where a drop goes; without a point it is the middle of the view.
+- Until then only `shown.doc` has the photos, with ids like `local:3`. The canvas draws that one. `store.doc`, the tools and
+  autosave never see it.
+- What arrives in the middle of a drag or another open change waits for its end.
+- `busy` is true while photos are on their way. Leaving the editor asks first.
+- The first photo of an empty design fills it. If that one does not arrive, the next one on its way takes its place.
+- Files can be dropped anywhere in the editor, a photo from the panel only on the canvas.
+
 ## Export
 
 `renderDoc(doc, scale)` builds a detached Konva stage with the same `drawItem`, waits for all images and fonts, and
@@ -93,4 +113,5 @@ returns a canvas. Screen, export and thumbnails share this path, so never draw a
 4. Its keys go into the table in `lib/editor/shortcuts.ts`. The help dialog follows by itself; tooltips and menus show
    `keysOf(id)`.
 
-`run(store, shell)` gets what lies outside the store from `shell`: zoom, fit, save, help. `EditorShell` makes it.
+`run(store, shell)` gets what lies outside the store from `shell`: zoom, fit, save, help, choosing photos. `EditorShell`
+makes it.

@@ -1,12 +1,13 @@
 import { describe, expect, test, vi } from 'vitest';
-import { ImageCache } from './imageCache.ts';
+import { ImageCache, type LocalImages } from './imageCache.ts';
 
-function setup() {
+function setup(local?: LocalImages) {
   const made: HTMLImageElement[] = [];
   const onchange = vi.fn();
   const cache = new ImageCache(
     onchange,
     (id) => `/photo/${id}`,
+    local,
     () => {
       const image = {
         onload: null,
@@ -59,6 +60,15 @@ describe('ImageCache', () => {
     Object.assign(made[0]!, { naturalWidth: 0 });
     settle('onload');
     expect(cache.state('a')).toBe('failed');
+  });
+
+  test('does not load a photo that is here already', () => {
+    const image = {} as HTMLImageElement;
+    const { cache, made } = setup((id) => (id === 'here' ? image : null));
+    expect([cache.get('here'), cache.state('here')]).toEqual([image, 'ready']);
+    expect(made).toHaveLength(0);
+    expect([cache.get('a'), cache.state('a')]).toEqual([null, 'loading']);
+    expect(made).toHaveLength(1);
   });
 
   test('stops listening when destroyed', () => {

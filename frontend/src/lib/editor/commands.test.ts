@@ -1,5 +1,6 @@
-import { expect, test, vi } from 'vitest';
-import { createDoc, createShape } from '#lib/doc/create.ts';
+import { describe, expect, test, vi } from 'vitest';
+import { createDoc, createPhoto, createShape } from '#lib/doc/create.ts';
+import type { PhotoItem } from '#lib/doc/types.ts';
 import { commands, type Shell } from './commands.ts';
 import { EditorStore } from './store.svelte.ts';
 
@@ -107,6 +108,48 @@ test.each([
   expect(store.undoLabel).toBe('Move');
 });
 
+describe('one selected photo', () => {
+  const content = { assetId: 'x', fit: 'cover', zoom: 2, panX: 0, panY: 0 } as const;
+  const openPhoto = (more: Partial<PhotoItem> = {}) => {
+    const items = [createPhoto({ id: 'p', content, ...more }), createShape({ id: 's' })];
+    const store = new EditorStore(createDoc({ width: 800, height: 600, items }));
+    store.selection = ['p'];
+    return store;
+  };
+  const enabled = (store: EditorStore) => [
+    commands.replacePhoto.isEnabled(store),
+    commands.fillDesign.isEnabled(store)
+  ];
+
+  test('can be replaced, which the editor around the store does', () => {
+    const store = openPhoto({ lock: 'position' });
+    const shell = { replacePhoto: vi.fn() } as unknown as Shell;
+    commands.replacePhoto.run(store, shell);
+    expect(shell.replacePhoto).toHaveBeenCalledExactlyOnceWith('p');
+  });
+
+  test('can fill the design, as one undo step', () => {
+    const store = openPhoto({ rotation: 20 });
+    expect(enabled(store)).toEqual([true, true]);
+    commands.fillDesign.run(store);
+    expect(store.doc.items[0]).toMatchObject({ x: 400, y: 300, w: 800, h: 600, rotation: 0 });
+    expect(commands.fillDesign.isEnabled(store)).toBe(false);
+    store.undo();
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('is needed for both, and its lock counts', () => {
+    expect(enabled(openPhoto({ lock: 'position' }))).toEqual([true, false]);
+    expect(enabled(openPhoto({ lock: 'all' }))).toEqual([false, false]);
+    expect(enabled(openPhoto({ content: null }))).toEqual([false, false]);
+    const store = openPhoto();
+    for (const selection of [[], ['s'], ['p', 's']]) {
+      store.selection = selection;
+      expect(enabled(store)).toEqual([false, false]);
+    }
+  });
+});
+
 test('the tools are chosen, but not in the middle of a drag', () => {
   const store = open();
   commands.handTool.run(store);
@@ -122,14 +165,29 @@ test('the tools are chosen, but not in the middle of a drag', () => {
 test('zoom, fit, save and help are asked of the editor around the store', () => {
   const store = open();
   store.view = { zoom: 2, x: 0, y: 0 };
-  const shell = { zoomTo: vi.fn(), fit: vi.fn(), save: vi.fn(), showShortcuts: vi.fn() };
-  const names = ['zoomIn', 'zoomOut', 'zoomFull', 'zoomFit', 'save', 'showShortcuts'] as const;
+  const shell = {
+    zoomTo: vi.fn(),
+    fit: vi.fn(),
+    save: vi.fn(),
+    showShortcuts: vi.fn(),
+    addPhotos: vi.fn(),
+    replacePhoto: vi.fn()
+  };
+  const names = [
+    'zoomIn',
+    'zoomOut',
+    'zoomFull',
+    'zoomFit',
+    'save',
+    'showShortcuts',
+    'addPhotos'
+  ] as const;
   for (const name of names) {
-    expect(commands[name].isEnabled()).toBe(true);
+    expect(commands[name].isEnabled(store)).toBe(true);
     commands[name].run(store, shell satisfies Shell);
   }
   expect(shell.zoomTo.mock.calls).toEqual([[2.5], [1.6], [1]]);
-  for (const call of [shell.fit, shell.save, shell.showShortcuts]) {
+  for (const call of [shell.fit, shell.save, shell.showShortcuts, shell.addPhotos]) {
     expect(call).toHaveBeenCalledTimes(1);
   }
   expect(store.canUndo).toBe(false);

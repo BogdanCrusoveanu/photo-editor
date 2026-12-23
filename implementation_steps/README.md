@@ -107,7 +107,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
-| [050](stories/todo/050-add-photos.md) | Add photos to a design | 021, 022, 043 | M | todo |
+| [050](stories/done/050-add-photos.md) | Add photos to a design | 021, 022, 043 | M | done |
 | [051](stories/todo/051-fit-photo-in-shape.md) | Fit a photo inside any shape | 050 | L | todo |
 | [052](stories/todo/052-layers-panel.md) | Layers panel | 043 | M | todo |
 | [053](stories/todo/053-locking.md) | Lock items in place | 052 | S | todo |
@@ -160,3 +160,4 @@ Ideas that are not planned yet live in `backlog.md`.
 | ID | Bug | Severity | Status |
 |---|---|---|---|
 | [BUG-001](bugs/todo/BUG-001-flaky-autosave-test.md) | An autosave test fails now and then | low | todo |
+| [BUG-002](bugs/todo/BUG-002-tests-fail-from-lowercase-drive.md) | On Windows all frontend tests fail from a lowercase drive letter | low | todo |

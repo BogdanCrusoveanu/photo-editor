@@ -9,6 +9,9 @@ export interface ImageSource {
   state(assetId: string): ImageState;
 }
 
+/** A photo that the editor has already, such as one that was just added from a file. */
+export type LocalImages = (assetId: string) => HTMLImageElement | null;
+
 export const assetUrl = (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}/file`;
 
 export class ImageCache implements ImageSource {
@@ -18,15 +21,19 @@ export class ImageCache implements ImageSource {
     /** A photo has arrived or failed, or is being tried again: draw again. */
     private readonly onchange: () => void,
     private readonly urlOf: (assetId: string) => string = assetUrl,
+    private readonly local: LocalImages = () => null,
     private readonly createImage: () => HTMLImageElement = () => new Image()
   ) {}
 
   get(assetId: string) {
+    const local = this.local(assetId);
+    if (local) return local;
     const entry = this.entries.get(assetId) ?? this.load(assetId);
     return entry.state === 'ready' ? entry.image : null;
   }
 
   state(assetId: string): ImageState {
+    if (this.local(assetId)) return 'ready';
     return this.entries.get(assetId)?.state ?? 'loading';
   }
 

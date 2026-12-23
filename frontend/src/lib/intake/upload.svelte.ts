@@ -19,6 +19,8 @@ export type UploadItem = {
   error: string | null;
   /** False for a file that would only be refused again. */
   retryable: boolean;
+  /** What the server made of it, once it is done. */
+  asset: Asset | null;
 };
 
 type Send = (file: File, options: UploadOptions) => Promise<Asset>;
@@ -36,17 +38,23 @@ export class UploadQueue {
   // Not shown anywhere, so it does not have to be reactive.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #running = new Map<number, AbortController>();
-  #onuploaded: (asset: Asset) => void;
+  #onsettled: (item: UploadItem) => void;
   #send: Send;
 
-  /** `onuploaded` is called for each photo that arrives, also after a retry. */
-  constructor(onuploaded: (asset: Asset) => void = () => {}, sender: Send = send) {
-    this.#onuploaded = onuploaded;
+  /**
+   * `onsettled` is called for each photo that is done, has failed or was cancelled, and again after
+   * a retry. Not for a file that is refused at once.
+   */
+  constructor(onsettled: (item: UploadItem) => void = () => {}, sender: Send = send) {
+    this.#onsettled = onsettled;
     this.#send = sender;
   }
 
-  /** Adds the files to the queue. Those that cannot be uploaded fail at once, unsent. */
-  uploadPhotos(files: Iterable<File>) {
+  /**
+   * Adds the files to the queue. Those that cannot be uploaded fail at once, unsent. Returns the ids
+   * of their items, in the order of the files.
+   */
+  uploadPhotos(files: Iterable<File>): number[] {
     const added = Array.from(files, (file): UploadItem => {
       const error = checkPhoto(file);
       return {
@@ -55,11 +63,13 @@ export class UploadQueue {
         state: error ? 'failed' : 'waiting',
         progress: 0,
         error,
-        retryable: !error
+        retryable: !error,
+        asset: null
       };
     });
     this.items = [...this.items, ...added];
     this.#fill();
+    return added.map((item) => item.id);
   }
 
   cancel(id: number) {
@@ -69,6 +79,7 @@ export class UploadQueue {
     this.#running.get(id)?.abort();
     this.#running.delete(id);
     this.#fill();
+    this.#settle(id);
   }
 
   retry(id: number) {
@@ -99,6 +110,11 @@ export class UploadQueue {
 
   #update(id: number, changes: Partial<UploadItem>) {
     this.items = this.items.map((item) => (item.id === id ? { ...item, ...changes } : item));
+  }
+
+  #settle(id: number) {
+    const item = this.#find(id);
+    if (item) this.#onsettled(item);
   }
 
   #fill() {
@@ -133,8 +149,8 @@ export class UploadQueue {
     }
     if (!current()) return;
     this.#running.delete(id);
-    if (asset) this.#update(id, { state: 'done', progress: 1 });
+    if (asset) this.#update(id, { state: 'done', progress: 1, asset });
     this.#fill();
-    if (asset) this.#onuploaded(asset);
+    this.#settle(id);
   }
 }
