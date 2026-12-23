@@ -119,6 +119,11 @@ export class DocError extends Error {
   }
 }
 
+/** The document is fine, but this page is older than the app that made it. */
+export class NewerDocError extends DocError {
+  override name = 'NewerDocError';
+}
+
 /** `migrations[n]` turns a version `n` document into version `n + 1`. */
 const migrations: Record<number, (doc: object) => object> = {};
 
@@ -127,7 +132,7 @@ function upgrade(value: unknown): unknown {
   let doc: object = value;
   let version = (doc as { version?: unknown }).version;
   if (typeof version === 'number' && Number.isInteger(version) && version > DOC_VERSION) {
-    throw new DocError('version', 'This design was made with a newer version of the app.');
+    throw new NewerDocError('version', 'This design was made with a newer version of the app.');
   }
   while (typeof version === 'number' && version < DOC_VERSION) {
     const migrate = migrations[version];

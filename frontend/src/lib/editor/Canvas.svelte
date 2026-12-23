@@ -24,6 +24,15 @@
     controller?.zoomTo(zoom);
   }
 
+  /** Safari zooms the page on a pinch whatever `touch-action` says. */
+  function noPageZoom(node: HTMLDivElement) {
+    const listeners = new AbortController();
+    for (const type of ['gesturestart', 'gesturechange']) {
+      node.addEventListener(type, (event) => event.preventDefault(), { signal: listeners.signal });
+    }
+    return () => listeners.abort();
+  }
+
   function stage(node: HTMLDivElement) {
     const created = new StageController(node, {
       onview: (view) => (store.view = view),
@@ -47,7 +56,12 @@
   $effect(() => controller?.setView(store.view));
 </script>
 
-<div class="relative size-full overflow-hidden bg-bg">
+<!-- A finger or a trackpad over the canvas must not zoom the page or go back a page. The wheel is
+  taken by `StageController`. -->
+<div
+  class="relative size-full touch-none overflow-hidden overscroll-none bg-bg"
+  {@attach noPageZoom}
+>
   <!-- Absolute, so that the canvas never decides how large its place is. -->
   <div class="absolute inset-0" {@attach stage}></div>
 </div>

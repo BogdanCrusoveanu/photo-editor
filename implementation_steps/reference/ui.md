@@ -25,7 +25,8 @@
 
 - Left strip, icon with label: Photos, Layers, Collage, Shapes, Text.
 - The floating bar sits above the selection with the most used actions: Fit, Remove background, Lock, Duplicate, Delete.
-- Under 900 px wide: strip at the bottom, panels open as sheets from the bottom, one at a time.
+- Under 900 px wide: strip at the bottom, panels open as sheets from the bottom, one at a time. The strip then also has
+  Properties, in place of the right panel.
 
 ## Tokens
 

@@ -41,7 +41,7 @@
     try {
       const { id } = await createDesign(form.doc());
       form.remember();
-      await goto(resolve('/(app)/design/[id]', { id }));
+      await goto(resolve('/design/[id]', { id }));
     } catch (error) {
       toasts.show(failure(error));
     } finally {

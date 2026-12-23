@@ -19,6 +19,9 @@
 
   type Props = {
     label: string;
+    /** Names the button when its text does not say enough. */
+    name?: string;
+    class?: string;
     items: MenuItem[];
     /** Shown instead of the label, which then only names the button. */
     icon?: Snippet;
@@ -27,13 +30,21 @@
     oncloseautofocus?: (event: Event) => void;
   };
 
-  let { label, items, icon, disabled = false, oncloseautofocus }: Props = $props();
+  let {
+    label,
+    name = label,
+    class: style,
+    items,
+    icon,
+    disabled = false,
+    oncloseautofocus
+  }: Props = $props();
 </script>
 
 <DropdownMenu.Root>
   <DropdownMenu.Trigger
-    class={['ui-button', icon && 'ui-button-ghost ui-icon-button']}
-    aria-label={label}
+    class={['ui-button', icon && 'ui-button-ghost ui-icon-button', style]}
+    aria-label={name}
     {disabled}
   >
     {#if icon}{@render icon()}{:else}{label}{/if}

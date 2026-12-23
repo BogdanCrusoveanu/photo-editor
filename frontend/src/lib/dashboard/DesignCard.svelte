@@ -23,7 +23,7 @@
 
   let { design, now, onrename, onduplicate, ondelete }: Props = $props();
 
-  const href = $derived(resolve('/(app)/design/[id]', { id: design.id }));
+  const href = $derived(resolve('/design/[id]', { id: design.id }));
   const picture = $derived(`/api/designs/${design.id}/thumbnail?v=${design.revision}`);
   /** The address of a picture that could not be loaded. */
   let broken = $state('');

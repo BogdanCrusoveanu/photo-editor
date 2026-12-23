@@ -21,7 +21,13 @@ Opening a design shows the full editor frame with the design in the middle.
 
 ## Done when
 
-- [ ] Creating a circle design opens the editor with the circle centred
-- [ ] Undo and redo buttons follow the store
-- [ ] At 800 px width the strip moves to the bottom and panels open as sheets
-- [ ] Unknown design ids show the not-found state with a way back
+- [x] Creating a circle design opens the editor with the circle centred
+- [x] Undo and redo buttons follow the store
+- [x] At 800 px width the strip moves to the bottom and panels open as sheets
+- [x] Unknown design ids show the not-found state with a way back
+
+## Notes
+
+- Also touched: `Canvas.svelte` (page zoom), `NewerDocError` in `schema.ts`, the two links to the editor, `open.ts`, `panels.svelte.ts`.
+- The editor is at `routes/design/[id]/`, outside `(app)`, so it brings its own sign-in check and dialog.
+- Only the left panel is remembered: the right one is always shown on a wide screen, and sheets start closed.
