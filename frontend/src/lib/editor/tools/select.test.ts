@@ -81,6 +81,10 @@ function setup(items: Item[], zoom = 1) {
     up,
     drag,
     press,
+    /** Only what one of the two hears: the tool itself, or the handles. */
+    pointerDown: (at: Point) => send(container, 'pointerdown', at, {}),
+    grab: (at: Point) => send(stage.content, 'mousedown', at, {}),
+    isPointing: () => tool.isPointing,
     cancelPointer: (id: number) => send(window, 'pointercancel', { x: 0, y: 0 }, {}, id),
     select: (...ids: string[]) => {
       store.selection = ids;
@@ -290,6 +294,20 @@ describe('the handles', () => {
     await drag(from, to);
     await up(to);
     expect(item('a').rotation).toBeCloseTo(90, 1);
+  });
+
+  test('a pen that is cancelled on a handle is not taken for the finger that comes next', async () => {
+    const { store, pointerDown, cancelPointer, grab, move, isPointing, handle, select } = setup([
+      box('a', 400, 400)
+    ]);
+    select('a');
+    const from = handle('bottom-right');
+    await pointerDown(from);
+    await cancelPointer(1);
+    await grab(from);
+    await move({ x: from.x + 40, y: from.y + 40 });
+    expect(store.live?.kind).toBe('resize');
+    expect(isPointing()).toBe(false);
   });
 
   test('Escape puts back a resize', async () => {

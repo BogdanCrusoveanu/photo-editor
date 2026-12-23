@@ -5,6 +5,7 @@
 import {
   normalizeAngle,
   rotatedBounds,
+  rotatePoint,
   uniteBoxes,
   type Box,
   type Point,
@@ -28,20 +29,20 @@ import { createMarks, type Marks } from '../render/marks.ts';
 import {
   createTransformer,
   limitFrame,
+  MIN_SIDE,
   minimumFrame,
   scalesEvenlyOnly,
   setAnchors
 } from '../render/transformer.ts';
 import type { EditorStore } from '../store.svelte.ts';
+import { snapTurn, type Keys, type Pinch } from './gestures.ts';
 
 /** How far the pointer goes, in CSS pixels, before a press becomes a drag. */
 const DRAG_DISTANCE = 3;
 
-type Press = {
+type Press = Keys & {
   kind: 'press';
   from: Point;
-  shift: boolean;
-  alt: boolean;
   /** The items under the pointer, the front one first. */
   hits: Item[];
   /** The selection before the press. */
@@ -60,6 +61,14 @@ type Gesture =
       by: Point;
     }
   | { kind: 'marquee'; from: Point; base: readonly string[] }
+  | {
+      kind: 'pinch';
+      nodes: Shape[];
+      /** The items of the nodes and the box around them, as they were before. */
+      items: Item[];
+      box: RotatedBox;
+      turned: boolean;
+    }
   | {
       kind: 'transform';
       nodes: Shape[];
@@ -92,6 +101,12 @@ function boxAround(frames: readonly RotatedBox[]): RotatedBox {
   if (frames.length === 1) return frames[0]!;
   const { x, y, w, h } = uniteBoxes(frames.map(rotatedBounds))!;
   return { x: x + w / 2, y: y + h / 2, w, h, rotation: 0 };
+}
+
+/** Whether the point is in a turned box. */
+function isInside(box: RotatedBox, point: Point) {
+  const { x, y } = rotatePoint(point, box, -box.rotation);
+  return Math.abs(x - box.x) <= box.w / 2 && Math.abs(y - box.y) <= box.h / 2;
 }
 
 /** Turns the scale that the handles gave a node into size. */
@@ -155,9 +170,9 @@ export class SelectTool {
     const { store, gesture } = this;
     // Something else changed the design in the middle of a drag, such as an undo.
     if (gesture && store.doc !== this.startDoc) this.cancel();
-    if (this.gesture?.kind === 'move' || this.gesture?.kind === 'transform') return;
+    if (this.gesture && 'nodes' in this.gesture) return;
 
-    const nodes = store.tool === 'select' ? this.selectedNodes().filter(this.movable) : [];
+    const nodes = this.handledNodes();
     const items = nodes.map(itemOf);
     setAnchors(this.transformer, items);
     this.transformer.nodes(nodes);
@@ -179,6 +194,8 @@ export class SelectTool {
       this.restore(gesture.nodes);
     } else if (gesture.kind === 'move') {
       this.restore(gesture.nodes, gesture.ghosts);
+    } else if (gesture.kind === 'pinch') {
+      this.restore(gesture.nodes);
     } else if (this.store.doc === this.startDoc) {
       // Otherwise an undo has set the selection, and that one stays.
       this.store.selection = gesture.kind === 'press' ? gesture.before : gesture.base;
@@ -211,6 +228,11 @@ export class SelectTool {
       .filter((node) => node !== undefined);
   }
 
+  /** What the handles are around, and what two fingers change. */
+  private handledNodes() {
+    return this.store.tool === 'select' ? this.selectedNodes().filter(this.movable) : [];
+  }
+
   private movable = (node: Shape) => canTransform(itemOf(node)) && itemOf(node).visible;
 
   /** A point of the canvas, as one of the design. */
@@ -227,25 +249,38 @@ export class SelectTool {
   private listenToPointer() {
     const { signal } = this.listeners;
 
-    this.container.addEventListener('pointerdown', (event) => this.down(event), { signal });
+    this.container.addEventListener(
+      'pointerdown',
+      (event) => {
+        // Touches come as gestures, from `StageController`.
+        if (event.button !== 0 || event.pointerType === 'touch') return;
+        const keys = { shift: event.shiftKey, alt: event.altKey };
+        this.press(this.toCanvas(event), keys, event.pointerId);
+      },
+      { signal }
+    );
     window.addEventListener(
       'pointermove',
       (event) => {
-        if (event.pointerId === this.pointerId) this.move(event);
+        if (event.pointerId === this.pointerId) this.drag(this.toCanvas(event), event.shiftKey);
       },
       { signal }
     );
     window.addEventListener(
       'pointerup',
       (event) => {
-        if (event.pointerId === this.pointerId) this.up();
+        if (event.pointerId !== this.pointerId) return;
+        this.pointerId = -1;
+        this.release();
       },
       { signal }
     );
     window.addEventListener(
       'pointercancel',
       (event) => {
-        if (event.pointerId === this.pointerId) this.cancel();
+        if (event.pointerId !== this.pointerId) return;
+        this.pointerId = -1;
+        this.cancel();
       },
       { signal }
     );
@@ -272,22 +307,26 @@ export class SelectTool {
     signal.addEventListener('abort', () => observer.disconnect());
   }
 
-  private down(event: PointerEvent) {
-    if (event.button !== 0 || this.gesture || this.store.tool !== 'select') return;
+  /** Whether a mouse or a pen is in the middle of something. */
+  get isPointing() {
+    return this.gesture !== null && this.pointerId !== -1;
+  }
+
+  /**
+   * The button or a finger goes down, at a point of the canvas. The mouse or pen of `pointerId` is
+   * then followed here. A finger has none, and whoever knows of it calls `drag` and `release`.
+   */
+  press(from: Point, { shift, alt }: Keys, pointerId = -1) {
     const { store } = this;
-    const from = this.toCanvas(event);
+    if (this.gesture || store.tool !== 'select') return;
+    // On a handle too, in case the drag is cancelled.
+    this.pointerId = pointerId;
     // A press on a handle is for the handles, which hear of it only after this: Konva listens to
     // mouse and touch events, and those follow the pointer event.
-    if (this.transformer.isTransforming() || this.overlay.getIntersection(from)) {
-      // Followed for the label beside it, and in case the drag is cancelled.
-      this.pointerId = event.pointerId;
-      return;
-    }
+    if (this.transformer.isTransforming() || this.overlay.getIntersection(from)) return;
     const hits = itemsAt(store.doc, this.toDesign(from));
     const before = store.selection;
-    const { shiftKey: shift, altKey: alt } = event;
     this.gesture = { kind: 'press', from, shift, alt, hits, before };
-    this.pointerId = event.pointerId;
     this.startDoc = store.doc;
     this.pointer = from;
     // Selected at once, so that it can be dragged. With Shift or Alt the release decides.
@@ -296,17 +335,105 @@ export class SelectTool {
     }
   }
 
-  private move(event: PointerEvent) {
+  /** Moves what was pressed, or draws the selection rectangle. */
+  drag(to: Point, oneAxis: boolean) {
     const { gesture } = this;
     if (!gesture) return;
-    this.pointer = this.toCanvas(event);
+    this.pointer = to;
     if (gesture.kind === 'press') {
       const { from } = gesture;
-      const far = Math.hypot(this.pointer.x - from.x, this.pointer.y - from.y) >= DRAG_DISTANCE;
-      if (far) this.startDrag(gesture);
+      if (Math.hypot(to.x - from.x, to.y - from.y) >= DRAG_DISTANCE) this.startDrag(gesture);
     }
-    if (this.gesture?.kind === 'move') this.drag(this.gesture, event.shiftKey);
+    if (this.gesture?.kind === 'move') this.moveNodes(this.gesture, oneAxis);
     else if (this.gesture?.kind === 'marquee') this.sweep(this.gesture);
+  }
+
+  /** The button or the finger goes up again: a click, or the end of a drag. */
+  release() {
+    const { gesture } = this;
+    if (!gesture || gesture.kind === 'transform' || gesture.kind === 'pinch') return;
+    this.gesture = null;
+    if (gesture.kind === 'press') this.click(gesture);
+    else if (gesture.kind === 'move') this.drop(gesture);
+    this.finish();
+  }
+
+  /** Adjusts the photo at this point inside its frame. */
+  adjust(at: Point) {
+    const { store } = this;
+    if (this.gesture || store.tool !== 'select') return;
+    const item = itemsAt(store.doc, this.toDesign(at))[0];
+    // With Shift or Alt the taps can have left it, or gone to what is behind it.
+    if (!item || !store.selection.includes(item.id)) return;
+    if (item.kind === 'photo' && item.content) store.mode = { kind: 'adjustPhoto', id: item.id };
+  }
+
+  /**
+   * Selects what a menu at this point is for, and says whether there is anything. A selected item
+   * under the point keeps the others selected with it.
+   */
+  pick(at: Point): boolean {
+    const { store } = this;
+    // A finger that rests on a handle is about to drag it.
+    if (store.tool !== 'select' || this.transformer.isTransforming()) return false;
+    this.cancel();
+    const hits = itemsAt(store.doc, this.toDesign(at));
+    if (hits.length === 0) return false;
+    if (!hits.some((item) => store.selection.includes(item.id))) store.selection = [hits[0]!.id];
+    return true;
+  }
+
+  /** Two fingers begin to move. If they are on the selection it follows them, and this is true. */
+  startPinch({ from }: Pinch): boolean {
+    const nodes = this.handledNodes();
+    if (this.gesture || nodes.length === 0) return false;
+    // With both fingers inside the box, their middle is too.
+    const box = boxAround(nodes.map(frameOf));
+    if (!isInside(box, this.toDesign(from))) return false;
+    this.gesture = { kind: 'pinch', nodes, items: nodes.map(itemOf), box, turned: false };
+    this.startDoc = this.store.doc;
+    this.transformer.nodes([]);
+    return true;
+  }
+
+  pinch({ from, to, scale, rotation }: Pinch) {
+    const { gesture } = this;
+    if (gesture?.kind !== 'pinch') return;
+    const { nodes, items, box } = gesture;
+    const start = this.toDesign(from);
+    const end = this.toDesign(to);
+    const by = Math.max(scale, ...items.map(({ w, h }) => MIN_SIDE / Math.min(w, h)));
+    const turn = snapTurn(box.rotation, rotation);
+    gesture.turned = turn !== 0;
+    const follow = (was: RotatedBox): RotatedBox => {
+      const scaled = {
+        x: start.x + (was.x - start.x) * by,
+        y: start.y + (was.y - start.y) * by
+      };
+      const { x, y } = rotatePoint(scaled, start, turn);
+      return {
+        x: x + end.x - start.x,
+        y: y + end.y - start.y,
+        w: was.w * by,
+        h: was.h * by,
+        rotation: normalizeAngle(was.rotation + turn)
+      };
+    };
+    nodes.forEach((node, i) => {
+      const item = items[i]!;
+      node.setAttrs(itemAttrs({ ...item, ...follow(item) }));
+    });
+    this.pointer = to;
+    this.store.live = { ...follow(box), kind: 'pinch', pointer: to };
+    this.stage.batchDraw();
+  }
+
+  endPinch() {
+    const { gesture } = this;
+    if (gesture?.kind !== 'pinch') return;
+    this.gesture = null;
+    this.commitFrames(gesture.turned ? 'Resize and rotate' : 'Resize', gesture.nodes);
+    this.finish();
   }
 
   private startDrag(press: Press) {
@@ -322,7 +449,7 @@ export class SelectTool {
       const id = hits[0]!.id;
       store.selection = shift ? [...store.selection, id] : [id];
     }
-    const nodes = this.selectedNodes().filter(this.movable);
+    const nodes = this.handledNodes();
     if (nodes.length === 0) {
       this.gesture = null;
       return;
@@ -340,7 +467,7 @@ export class SelectTool {
     this.gesture = { kind: 'move', from, nodes, ghosts, copy: alt, by: { x: 0, y: 0 } };
   }
 
-  private drag(gesture: Extract<Gesture, { kind: 'move' }>, oneAxis: boolean) {
+  private moveNodes(gesture: Extract<Gesture, { kind: 'move' }>, oneAxis: boolean) {
     const from = this.toDesign(gesture.from);
     const to = this.toDesign(this.pointer);
     const by = { x: to.x - from.x, y: to.y - from.y };
@@ -377,15 +504,6 @@ export class SelectTool {
     this.overlay.batchDraw();
   }
 
-  private up() {
-    const { gesture } = this;
-    if (!gesture || gesture.kind === 'transform') return;
-    this.gesture = null;
-    if (gesture.kind === 'press') this.click(gesture);
-    else if (gesture.kind === 'move') this.drop(gesture);
-    this.finish();
-  }
-
   private click({ hits, shift, alt }: Press) {
     const { store } = this;
     const top = hits[0];
@@ -420,6 +538,15 @@ export class SelectTool {
       return result.doc;
     });
     store.selection = copies;
+  }
+
+  /** Puts the frames that the nodes now have into the document, as one step. */
+  private commitFrames(label: string, nodes: readonly Shape[]) {
+    const frames = new Map(nodes.map((node) => [itemOf(node).id, frameOf(node)]));
+    this.restore(nodes);
+    this.store.commit(label, (doc) =>
+      updateItems(doc, [...frames.keys()], (item) => frames.get(item.id)!)
+    );
   }
 
   /** Back to what the document says. */
@@ -468,13 +595,13 @@ export class SelectTool {
         changed: false
       };
       this.startDoc = this.store.doc;
-      const position = this.stage.getPointerPosition();
-      if (position) this.pointer = position;
     });
 
-    // Called before each step, with the only look at the keys that the handles give.
+    // Called before each step, with the only look at the keys that the handles give, and at where
+    // the finger is that drags them: the stage knows only of the first one on the screen.
     transformer.anchorDragBoundFunc((_, next, event) => {
       if (this.gesture?.kind === 'transform') this.gesture.centred = event.altKey;
+      this.pointer = next;
       return next;
     });
 
@@ -510,17 +637,12 @@ export class SelectTool {
     });
 
     transformer.on('transformend', () => {
-      const { gesture, store } = this;
+      const { gesture } = this;
       // Cancelled, if there is no gesture any more.
       if (gesture?.kind !== 'transform') return;
       this.gesture = null;
-      const frames = new Map(gesture.nodes.map((node) => [itemOf(node).id, frameOf(node)]));
-      this.restore(gesture.nodes);
-      if (gesture.changed) {
-        store.commit(gesture.rotate ? 'Rotate' : 'Resize', (doc) =>
-          updateItems(doc, [...frames.keys()], (item) => frames.get(item.id)!)
-        );
-      }
+      if (gesture.changed) this.commitFrames(gesture.rotate ? 'Rotate' : 'Resize', gesture.nodes);
+      else this.restore(gesture.nodes);
       // The handles are still in the middle of ending.
       queueMicrotask(() => {
         if (!this.listeners.signal.aborted && !this.gesture) this.finish();
@@ -533,7 +655,7 @@ export class SelectTool {
     const { store, gesture } = this;
     if (store.tool !== 'select') return null;
     const nodes = this.selectedNodes().filter((node) => itemOf(node).visible);
-    const outlineAll = nodes.length > 1 || gesture?.kind === 'move';
+    const outlineAll = nodes.length > 1 || gesture?.kind === 'move' || gesture?.kind === 'pinch';
     return {
       items: nodes.map((node) => {
         const locked = itemOf(node).lock !== 'none';

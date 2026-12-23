@@ -10,7 +10,7 @@ selection = $state.raw<readonly string[]>([]);
 tool = $state<'select' | 'hand' | 'text' | 'shape'>('select');
 mode = $state.raw<{ kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { kind: 'editText'; id: string }>({ kind: 'normal' });
 view = $state.raw({ zoom: 1, x: 0, y: 0 });   // not part of undo
-live = $state.raw<Live | null>(null);         // only during a drag: kind, x, y, w, h, rotation, pointer
+live = $state.raw<Live | null>(null);         // only during a drag or pinch: kind, x, y, w, h, rotation, pointer
 
 commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
 begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void     // plus isChanging, in between
@@ -64,6 +64,16 @@ pixels of the canvas. Zoom range 5% to 1600%.
 - If an item has a shadow, draw the item to an offscreen canvas first, then draw that once with the shadow. Shadows then
   follow transparent PNG edges. Canvas ignores zoom for shadow blur and offset, so multiply both by the current scale.
 - Do not use `ctx.filter`: Safari support is not reliable. Adjust pixels instead (story 061).
+
+## Touch and trackpad
+
+- `tools/gestures.ts` says what touches mean. `Recognizer` has no clock and no timer, so tests feed it recorded lists.
+  `TouchGestures` connects it to an element, and `wheelGesture` reads the wheel and the trackpad. Safari's own pinch
+  events (`gesturestart` and so on) are read in `StageController.listenToTrackpad`.
+- `StageController.touched` decides who gets a gesture: the select tool, the view, undo and redo, or the item menu.
+- `SelectTool` listens to mouse and pen itself. Touches reach it only as gestures, except on the handles, which are Konva's.
+- A double tap on a photo sets `store.mode` to `adjustPhoto`, if its frame is not empty and the taps left it selected.
+- `ItemMenu.svelte` is the menu for a right-click and a long press. New item commands get an entry there.
 
 ## Images
 

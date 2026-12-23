@@ -5,9 +5,12 @@ import { Group } from 'konva/lib/Group.js';
 import { Layer } from 'konva/lib/Layer.js';
 import { Shape } from 'konva/lib/Shape.js';
 import { Stage } from 'konva/lib/Stage.js';
+import type { Point } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { DesignDoc, Fill } from '#lib/doc/types.ts';
+import { commands } from '../commands.ts';
 import type { EditorStore } from '../store.svelte.ts';
+import { TouchGestures, wheelGesture, type Gesture, type Keys } from '../tools/gestures.ts';
 import { SelectTool } from '../tools/select.ts';
 import { paintFill } from './drawItem.ts';
 import { ImageCache } from './imageCache.ts';
@@ -18,15 +21,17 @@ import { clampView, fitView, zoomAt, type Size, type View } from './view.ts';
 const SQUARE = 8;
 /** A mid grey that shows against the light and the dark background. */
 const EDGE = 'rgb(128 134 144)';
-const LINE_HEIGHT = 16;
-/** The most one wheel event zooms by, so that a mouse notch is not a jump. */
-const WHEEL_ZOOM_MAX = 25;
+
+/** What Safari sends for two fingers on a trackpad, and also for two on the screen. */
+type SafariGesture = Event & { scale: number; clientX: number; clientY: number };
 
 export type StageOptions = {
   /** What is selected and dragged on the canvas. */
   store: EditorStore;
   /** The controller changed the view: it fitted, or the user zoomed or moved it. */
   onview: (view: View) => void;
+  /** A right-click or a long press on an item, which is now selected. A point of the window. */
+  onmenu?: (at: Point) => void;
   /** Where a photo is loaded from. */
   urlOf?: (assetId: string) => string;
 };
@@ -69,8 +74,10 @@ export class StageController {
   private readonly nodes: ItemNodes = new Map();
   private readonly images: ImageCache;
   private readonly select: SelectTool;
+  private readonly touch: TouchGestures;
   private readonly store: EditorStore;
   private readonly onview: StageOptions['onview'];
+  private readonly onmenu: StageOptions['onmenu'];
   private readonly listeners = new AbortController();
   private stopWatchingRatio = () => {};
   private tile: HTMLCanvasElement | null = null;
@@ -78,13 +85,18 @@ export class StageController {
   private size: Size = { width: 0, height: 0 };
   /** `null` until there is a design and room to fit it into. */
   private view: View | null = null;
+  /** The view as it was when fingers began to move it. `null` when they do something else. */
+  private held: View | null = null;
+  /** The mouse or pen that moves the view, and where it was last. */
+  private mover: { id: number; x: number; y: number } | null = null;
 
   constructor(
     private readonly container: HTMLDivElement,
-    { store, onview, urlOf }: StageOptions
+    { store, onview, onmenu, urlOf }: StageOptions
   ) {
     this.store = store;
     this.onview = onview;
+    this.onmenu = onmenu;
     this.images = new ImageCache(() => this.content.batchDraw(), urlOf);
     this.stage = new Stage({ container, width: 0, height: 0 });
 
@@ -117,7 +129,13 @@ export class StageController {
       images: this.images,
       store
     });
-    this.listen();
+    this.touch = new TouchGestures(
+      container,
+      (gesture, keys) => this.touched(gesture, keys),
+      this.listeners.signal
+    );
+    this.listenToTrackpad();
+    this.listenToMouse();
     this.watchPixelRatio();
   }
 
@@ -230,60 +248,152 @@ export class StageController {
     ctx.stroke();
   }
 
-  /**
-   * Wheel to move, Mod+wheel to zoom, middle button or the hand tool to drag. More gestures come in
-   * story 046.
-   */
-  private listen() {
-    const { signal } = this.listeners;
-    const target = this.container;
+  private toCanvas({ clientX, clientY }: { clientX: number; clientY: number }): Point {
+    const box = this.container.getBoundingClientRect();
+    return { x: clientX - box.left, y: clientY - box.top };
+  }
 
-    target.addEventListener(
+  /** A menu for what is at this point of the canvas. */
+  private openMenu(at: Point) {
+    if (!this.select.pick(at)) return;
+    const box = this.container.getBoundingClientRect();
+    this.onmenu?.({ x: at.x + box.left, y: at.y + box.top });
+  }
+
+  /** Fingers on the canvas, see `shortcuts.md § Touch`. */
+  private touched(gesture: Gesture, keys: Keys) {
+    const { select, store } = this;
+    // A palm on the screen changes nothing while a pen or a mouse drags something.
+    if (select.isPointing || this.mover) {
+      this.held = null;
+      return;
+    }
+    switch (gesture.kind) {
+      case 'tap':
+      case 'doubleTap':
+        select.press(gesture.at, keys);
+        select.release();
+        if (gesture.kind === 'doubleTap') select.adjust(gesture.at);
+        break;
+      case 'longPress':
+        this.openMenu(gesture.at);
+        break;
+      case 'multiTap': {
+        const { fingers } = gesture;
+        const command = fingers === 2 ? commands.undo : fingers === 3 ? commands.redo : null;
+        if (command?.isEnabled(store)) command.run(store);
+        break;
+      }
+      case 'pan':
+        // How it starts decides what it is for, until it ends.
+        if (gesture.phase === 'start') {
+          this.held = store.tool === 'hand' ? this.view : null;
+          if (!this.held) select.press(gesture.from, keys);
+        }
+        if (this.held) this.moveView(this.held, gesture.from, gesture.to);
+        else select.drag(gesture.to, keys.shift);
+        if (gesture.phase === 'end') {
+          select.release();
+          this.held = null;
+        }
+        break;
+      case 'pinch':
+        if (gesture.phase === 'start') this.held = select.startPinch(gesture) ? null : this.view;
+        if (this.held) this.moveView(this.held, gesture.from, gesture.to, gesture.scale);
+        else select.pinch(gesture);
+        if (gesture.phase === 'end') {
+          select.endPinch();
+          this.held = null;
+        }
+        break;
+      case 'cancel':
+        select.cancel();
+        this.held = null;
+    }
+  }
+
+  /** What was under `from` in the view `start` comes to be under `to`. */
+  private moveView(start: View, from: Point, to: Point, scale = 1) {
+    const { zoom, x, y } = zoomAt(start, from, start.zoom * scale);
+    this.changeView({ zoom, x: x + to.x - from.x, y: y + to.y - from.y });
+  }
+
+  private listenToTrackpad() {
+    const { signal } = this.listeners;
+
+    this.container.addEventListener(
       'wheel',
       (event) => {
         event.preventDefault();
-        const unit = [1, LINE_HEIGHT, this.size.height][event.deltaMode] ?? 1;
-        let dx = event.deltaX * unit;
-        let dy = event.deltaY * unit;
-        if (event.ctrlKey || event.metaKey) {
-          const step = Math.max(-WHEEL_ZOOM_MAX, Math.min(WHEEL_ZOOM_MAX, dy));
-          const box = target.getBoundingClientRect();
-          const point = { x: event.clientX - box.left, y: event.clientY - box.top };
-          if (this.view) this.zoomTo(this.view.zoom * Math.exp(-step / 100), point);
-          return;
-        }
-        if (event.shiftKey && dx === 0) [dx, dy] = [dy, 0];
-        this.panBy(-dx, -dy);
+        const gesture = wheelGesture(event, this.size.height);
+        if (gesture.kind === 'pan') this.panBy(gesture.dx, gesture.dy);
+        else if (this.view) this.zoomTo(this.view.zoom * gesture.scale, this.toCanvas(event));
       },
       { passive: false, signal }
     );
 
-    let from: { id: number; x: number; y: number } | null = null;
+    // Safari sends these instead for a pinch. It also does for fingers on the screen, and would
+    // zoom the page then, whatever `touch-action` says.
+    let zoom: number | null = null;
+    const pinch = (event: Event) => {
+      event.preventDefault();
+      if (event.type === 'gesturestart') {
+        zoom = this.touch.touching || !this.view ? null : this.view.zoom;
+      }
+      // That of fingers can end after the last of them has left.
+      if (zoom === null) return;
+      const { scale } = event as SafariGesture;
+      this.zoomTo(zoom * scale, this.toCanvas(event as SafariGesture));
+      if (event.type === 'gestureend') zoom = null;
+    };
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+      this.container.addEventListener(type, pinch, { signal });
+    }
+  }
+
+  /** The middle button or the hand tool to move the view, the right button for a menu. */
+  private listenToMouse() {
+    const { signal } = this.listeners;
+    const target = this.container;
+
+    target.addEventListener(
+      'contextmenu',
+      (event) => {
+        // Never the browser's own. Some browsers send this for a long press too.
+        event.preventDefault();
+        if (this.touch.touching || (event as PointerEvent).pointerType === 'touch') return;
+        this.openMenu(this.toCanvas(event));
+      },
+      { signal }
+    );
+
     target.addEventListener(
       'pointerdown',
       (event) => {
+        if (event.pointerType === 'touch') return;
         const hand = event.button === 0 && this.store.tool === 'hand';
-        if (from || (event.button !== 1 && !hand)) return;
+        if (this.mover || (event.button !== 1 && !hand)) return;
         // The middle button would start the browser's own scrolling.
         if (!hand) event.preventDefault();
         target.setPointerCapture(event.pointerId);
-        from = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        this.mover = { id: event.pointerId, x: event.clientX, y: event.clientY };
       },
       { signal }
     );
     target.addEventListener(
       'pointermove',
       (event) => {
-        if (event.pointerId !== from?.id) return;
-        this.panBy(event.clientX - from.x, event.clientY - from.y);
-        from = { id: from.id, x: event.clientX, y: event.clientY };
+        const { mover } = this;
+        if (event.pointerId !== mover?.id) return;
+        this.panBy(event.clientX - mover.x, event.clientY - mover.y);
+        this.mover = { id: mover.id, x: event.clientX, y: event.clientY };
       },
       { signal }
     );
     target.addEventListener(
       'lostpointercapture',
       (event) => {
-        if (event.pointerId === from?.id) from = null;
+        if (event.pointerId === this.mover?.id) this.mover = null;
       },
       { signal }
     );

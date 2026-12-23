@@ -21,6 +21,14 @@ The editor feels natural on a trackpad, tablet and phone.
 
 ## Done when
 
-- [ ] Tests feed recorded event lists for every row of the touch table
-- [ ] By hand on a touch device or in browser emulation: pinch a photo, pinch the view, press for the menu, two-finger tap
-- [ ] The page itself never zooms or scrolls while touching the canvas, and still does elsewhere
+- [x] Tests feed recorded event lists for every row of the touch table
+- [x] By hand on a touch device or in browser emulation: pinch a photo, pinch the view, press for the menu, two-finger tap
+- [x] The page itself never zooms or scrolls while touching the canvas, and still does elsewhere
+
+## Notes
+
+- Also touched: `StageController`, `select.ts`, `transformer.ts`, `store.svelte.ts` (`Live`), `testStage.ts`, `Canvas`,
+  `EditorShell`, `FloatingBar` (label), `Menu` (rows moved to `MenuItems`).
+- No story had built the item menu, so `ItemMenu` and `PointMenu` are new, also for the right-click. Nothing opens beside items.
+- A double tap only sets `store.mode` to `adjustPhoto`. Nothing shows until story 051 builds that mode.
+- Tried by hand in Chrome with emulated touches only. Safari's gesture events are covered by a test, not by a device.

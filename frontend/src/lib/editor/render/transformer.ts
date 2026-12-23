@@ -4,7 +4,7 @@ import { Transformer } from 'konva/lib/shapes/Transformer.js';
 import type { Item } from '#lib/doc/types.ts';
 
 /** The smallest side of an item, in design pixels. */
-const MIN_SIDE = 4;
+export const MIN_SIDE = 4;
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const ALL_ANCHORS = [...CORNERS, 'top-center', 'middle-right', 'bottom-center', 'middle-left'];
 

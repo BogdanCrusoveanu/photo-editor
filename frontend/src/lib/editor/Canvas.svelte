@@ -2,15 +2,18 @@
   // The design on screen. Drawing is done by `StageController`, this only passes changes on.
 
   import { untrack } from 'svelte';
+  import type { Point } from '#lib/doc/geometry.ts';
   import { StageController } from './render/StageController.ts';
   import { getEditor } from './store.svelte.ts';
 
   type Props = {
     /** Where a photo is loaded from. */
     urlOf?: (assetId: string) => string;
+    /** The selection wants its menu, at a point of the window. */
+    onmenu?: (at: Point) => void;
   };
 
-  let { urlOf }: Props = $props();
+  let { urlOf, onmenu }: Props = $props();
 
   const store = getEditor();
   let controller = $state.raw<StageController>();
@@ -24,19 +27,11 @@
     controller?.zoomTo(zoom);
   }
 
-  /** Safari zooms the page on a pinch whatever `touch-action` says. */
-  function noPageZoom(node: HTMLDivElement) {
-    const listeners = new AbortController();
-    for (const type of ['gesturestart', 'gesturechange']) {
-      node.addEventListener(type, (event) => event.preventDefault(), { signal: listeners.signal });
-    }
-    return () => listeners.abort();
-  }
-
   function stage(node: HTMLDivElement) {
     const created = new StageController(node, {
       store,
       onview: (view) => (store.view = view),
+      onmenu: (at) => onmenu?.(at),
       // Read once: another function must not build the stage again.
       urlOf: untrack(() => urlOf)
     });
@@ -62,14 +57,13 @@
   });
 </script>
 
-<!-- A finger or a trackpad over the canvas must not zoom the page or go back a page. The wheel is
-  taken by `StageController`. -->
+<!-- A finger or a trackpad over the canvas must not zoom the page or go back a page. What it does
+  instead is up to `StageController`. -->
 <div
   class={[
     'relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg',
     store.tool === 'hand' && 'cursor-grab active:cursor-grabbing'
   ]}
-  {@attach noPageZoom}
 >
   <!-- Absolute, so that the canvas never decides how large its place is. -->
   <div class="absolute inset-0" {@attach stage}></div>

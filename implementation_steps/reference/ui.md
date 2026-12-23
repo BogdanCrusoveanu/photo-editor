@@ -56,7 +56,7 @@ All text pairs below pass WCAG AA (4.5:1). `border-strong` passes 3:1 for contro
 ## Components
 
 In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the shortcut), `NumberField`, `Slider`, `ColorField`, `Select`, `TextField` (with its error, and a show button for passwords),
-`Tabs`, `Dialog`, `ConfirmDialog`, `Menu`, `Tooltip`, `Toast`, `Spinner`, `EmptyState`. Use bits-ui for behaviour,
+`Tabs`, `Dialog`, `ConfirmDialog`, `Menu`, `PointMenu` (at a point, for a right-click or a long press), `Tooltip`, `Toast`, `Spinner`, `EmptyState`. Use bits-ui for behaviour,
 lucide for icons.
 
 `NumberField`, `Slider` and `ColorField` report one user change as `onpreview` (many), then `oncommit` or `oncancel`

@@ -101,7 +101,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | [043](stories/done/043-select-transform.md) | Select, move, resize, rotate | 042 | L | done |
 | [044](stories/done/044-autosave.md) | Autosave | 042 | M | done |
 | [045](stories/done/045-keyboard-shortcuts.md) | Keyboard shortcuts | 043 | M | done |
-| [046](stories/todo/046-gestures.md) | Touch and trackpad gestures | 043 | M | todo |
+| [046](stories/done/046-gestures.md) | Touch and trackpad gestures | 043 | M | done |
 
 ### Phase 5: Composing
 

@@ -40,10 +40,13 @@
 
   const label = $derived.by(() => {
     const { live } = store;
-    if (live?.kind === 'resize') return `${Math.round(live.w)} × ${Math.round(live.h)}`;
+    if (!live) return null;
+    const size = `${Math.round(live.w)} × ${Math.round(live.h)}`;
     // Never -0° or -180°.
-    if (live?.kind === 'rotate') return `${normalizeAngle(Math.round(live.rotation)) || 0}°`;
-    return null;
+    const angle = `${normalizeAngle(Math.round(live.rotation)) || 0}°`;
+    if (live.kind === 'resize') return size;
+    if (live.kind === 'rotate') return angle;
+    return live.kind === 'pinch' ? `${size} · ${angle}` : null;
   });
 </script>
 

@@ -72,3 +72,10 @@ Rules:
 | Double tap a photo | Adjust it inside its frame |
 | Press for 500 ms | Item menu |
 | Two-finger tap / three-finger tap | Undo / redo |
+
+- Two fingers are on the selected item when the middle between them is inside its box, or inside the box around several.
+  How they start decides, and it stays that way until one of them leaves. A locked item is "elsewhere".
+- The angle is pulled to 0°, 45°, 90° and so on, and to the angle that the item had, from less than 4° away.
+- A second finger puts back what one finger was dragging, and starts a pinch. It never undoes anything then.
+- With the hand tool, one finger moves the view, and two do so everywhere.
+- While a mouse or a pen drags something or moves the view, fingers do nothing, so a palm can rest on the screen.

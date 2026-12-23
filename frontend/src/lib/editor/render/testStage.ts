@@ -29,6 +29,7 @@ class FakeElement extends EventTarget {
     return child;
   }
   setAttribute() {}
+  setPointerCapture() {}
   remove() {}
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 1000, height: 1000 };
@@ -48,12 +49,15 @@ const fakeDocument = Object.assign(new EventTarget(), {
 fakeWindow.document = fakeDocument;
 
 /** Stands in for the globals until `vi.unstubAllGlobals`. */
-function installFakeDom() {
+export function installFakeDom() {
   // Konva has looked for a browser when it was loaded.
   Konva.isBrowser = true;
   vi.stubGlobal('window', fakeWindow);
   vi.stubGlobal('document', fakeDocument);
   vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('devicePixelRatio', 1);
+  // One that never loads.
+  vi.stubGlobal('Image', class extends EventTarget {});
   vi.stubGlobal('getComputedStyle', () => ({ color: 'blue', outlineColor: 'white' }));
   vi.stubGlobal('matchMedia', () => new EventTarget());
   vi.stubGlobal(

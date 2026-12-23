@@ -15,7 +15,8 @@ export type Edit = (doc: DesignDoc) => DesignDoc;
  * items it is the box around them.
  */
 export type Live = RotatedBox & {
-  kind: 'move' | 'resize' | 'rotate' | 'marquee';
+  /** `pinch` is two fingers, which move, resize and rotate at once. */
+  kind: 'move' | 'resize' | 'rotate' | 'pinch' | 'marquee';
   pointer: Point;
 };
 

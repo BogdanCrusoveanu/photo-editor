@@ -16,6 +16,7 @@
   import type { Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
+  import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
   import { Keyboard } from './shortcuts.ts';
@@ -37,6 +38,7 @@
   const small = new MediaQuery('max-width: 899.98px');
   const narrow = $derived(small.current);
   let canvas = $state<Canvas>();
+  let itemMenu = $state<ItemMenu>();
 
   const titles: Record<Panel, string> = {
     photos: 'Photos',
@@ -178,8 +180,9 @@
 
     <main class="relative min-h-0 min-w-0 flex-1">
       <h1 class="sr-only">{name}</h1>
-      <Canvas bind:this={canvas} />
+      <Canvas bind:this={canvas} onmenu={(at) => itemMenu?.show(at)} />
       <FloatingBar />
+      <ItemMenu bind:this={itemMenu} />
 
       {#if narrow && panels.sheet}
         <section
