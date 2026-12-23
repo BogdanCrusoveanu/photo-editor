@@ -1,0 +1,170 @@
+// How an item looks. Screen, export and thumbnails all draw through here, see
+// `editor-engine.md § Rendering items`. Opacity, position and rotation are set by the caller.
+
+import { placeImage } from '#lib/doc/geometry.ts';
+import { tracePath } from '#lib/doc/shapes.ts';
+import type { Fill, Item, PhotoItem, ShapeSpec, Stroke, TextItem } from '#lib/doc/types.ts';
+import type { ImageSource } from './imageCache.ts';
+
+const FRAME_GREY = '#e4e6e9';
+const FRAME_INK = '#5b626b';
+
+type Flippable = Pick<Item, 'w' | 'h' | 'flipX' | 'flipY'>;
+
+/** Mirrors the item's box onto itself. Doing it twice undoes it. */
+export function applyFlip(
+  ctx: { translate(x: number, y: number): void; scale(x: number, y: number): void },
+  { w, h, flipX, flipY }: Flippable
+) {
+  if (!flipX && !flipY) return;
+  ctx.translate(flipX ? w : 0, flipY ? h : 0);
+  ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+}
+
+/** Fills the box from (0, 0) to (w, h). A linear angle reads as in CSS: 0 up, 90 to the right. */
+export function paintFill(ctx: CanvasRenderingContext2D, fill: Fill, w: number, h: number) {
+  if (fill.kind === 'none') return;
+  if (fill.kind === 'solid') {
+    ctx.fillStyle = fill.color;
+  } else {
+    const angle = (fill.angle * Math.PI) / 180;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    // Long enough for the two colours to end exactly in opposite corners.
+    const half = (Math.abs(w * sin) + Math.abs(h * cos)) / 2;
+    const gradient = ctx.createLinearGradient(
+      w / 2 - sin * half,
+      h / 2 + cos * half,
+      w / 2 + sin * half,
+      h / 2 - cos * half
+    );
+    gradient.addColorStop(0, fill.from);
+    gradient.addColorStop(1, fill.to);
+    ctx.fillStyle = gradient;
+  }
+  ctx.fillRect(0, 0, w, h);
+}
+
+/** Draws the item into the box from (0, 0) to (w, h). Text comes in story 060. */
+export function drawItem(ctx: CanvasRenderingContext2D, item: Item, images: ImageSource) {
+  if (item.kind === 'text') return;
+  // Paint that lies on other paint, at less than full opacity, would let it show through.
+  const layered =
+    (item.stroke?.width ?? 0) > 0 ||
+    (item.kind === 'photo' && !!item.content && images.state(item.content.assetId) === 'failed');
+  if (ctx.globalAlpha < 1 && layered) {
+    drawAsOne(ctx, item.w, item.h, (own) => paintItem(own, item, images));
+  } else {
+    paintItem(ctx, item, images);
+  }
+}
+
+function paintItem(
+  ctx: CanvasRenderingContext2D,
+  item: Exclude<Item, TextItem>,
+  images: ImageSource
+) {
+  ctx.save();
+  applyFlip(ctx, item);
+  trace(ctx, item.shape, item.w, item.h);
+  ctx.clip();
+  if (item.kind === 'shape') paintFill(ctx, item.fill, item.w, item.h);
+  else drawPhoto(ctx, item, images);
+  if (item.stroke) drawStroke(ctx, item.shape, item.stroke, item.w, item.h);
+  ctx.restore();
+}
+
+let scratch: HTMLCanvasElement | undefined;
+
+/**
+ * Paints the box from (0, 0) to (w, h) on a canvas of its own at full opacity, then draws the
+ * result once, with the opacity of `ctx`. The canvas is only as large as the part that shows.
+ */
+function drawAsOne(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  paint: (own: CanvasRenderingContext2D) => void
+) {
+  const { a, b, c, d, e, f } = ctx.getTransform();
+  const xs = [e, a * w + e, c * h + e, a * w + c * h + e];
+  const ys = [f, b * w + f, d * h + f, b * w + d * h + f];
+  const x = Math.max(0, Math.floor(Math.min(...xs)));
+  const y = Math.max(0, Math.floor(Math.min(...ys)));
+  const width = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs))) - x;
+  const height = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys))) - y;
+  if (width <= 0 || height <= 0) return;
+
+  scratch ??= document.createElement('canvas');
+  // Setting a size also clears, so only grow, and clear by hand.
+  if (scratch.width < width) scratch.width = width;
+  if (scratch.height < height) scratch.height = height;
+  const own = scratch.getContext('2d')!;
+  own.setTransform(1, 0, 0, 1, 0, 0);
+  own.clearRect(0, 0, width, height);
+  own.setTransform(a, b, c, d, e - x, f - y);
+  paint(own);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(scratch, 0, 0, width, height, x, y, width, height);
+  ctx.restore();
+}
+
+function trace(ctx: CanvasRenderingContext2D, shape: ShapeSpec, w: number, h: number) {
+  ctx.beginPath();
+  tracePath(ctx, shape, w, h);
+}
+
+/** Inside the edge: twice as wide, and the clip takes away the outer half. */
+function drawStroke(
+  ctx: CanvasRenderingContext2D,
+  shape: ShapeSpec,
+  { width, color }: Stroke,
+  w: number,
+  h: number
+) {
+  if (width <= 0) return;
+  trace(ctx, shape, w, h);
+  ctx.lineWidth = width * 2;
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+function drawPhoto(ctx: CanvasRenderingContext2D, item: PhotoItem, images: ImageSource) {
+  const { content, w, h } = item;
+  const image = content && images.get(content.assetId);
+  if (content && image) {
+    const box = placeImage(w, h, image.naturalWidth, image.naturalHeight, content);
+    ctx.drawImage(image, box.x, box.y, box.w, box.h);
+    return;
+  }
+  // An empty frame, or one whose photo is on its way or could not be loaded.
+  ctx.fillStyle = FRAME_GREY;
+  ctx.fillRect(0, 0, w, h);
+  if (content && images.state(content.assetId) === 'failed') drawBroken(ctx, item);
+}
+
+/** A torn picture and "Retry", upright even in a flipped frame. */
+function drawBroken(ctx: CanvasRenderingContext2D, item: PhotoItem) {
+  const { w, h } = item;
+  const unit = Math.min(w, h) / 10;
+  applyFlip(ctx, item);
+  ctx.translate(w / 2, h / 2);
+  ctx.strokeStyle = FRAME_INK;
+  ctx.lineWidth = unit / 5;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.rect(-unit, -unit * 1.8, unit * 2, unit * 1.8);
+  ctx.moveTo(-unit, -unit * 0.6);
+  ctx.lineTo(-unit * 0.35, -unit * 1.2);
+  ctx.lineTo(unit * 0.25, -unit * 0.7);
+  ctx.lineTo(unit, -unit * 1.3);
+  ctx.stroke();
+  ctx.fillStyle = FRAME_INK;
+  ctx.font = `${unit}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('Retry', 0, unit * 0.5);
+}

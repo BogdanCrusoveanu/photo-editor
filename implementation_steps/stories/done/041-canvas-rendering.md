@@ -22,7 +22,13 @@ Any design is drawn correctly, clipped to its circle, square or other shape, and
 
 ## Done when
 
-- [ ] A test page shows every design shape with a photo in every frame shape, rotated and flipped, with correct clipping
-- [ ] Changing one item out of 200 updates one Konva node (test with a counter)
-- [ ] Zooming keeps the point under the pointer in place, within 1 px
-- [ ] Opening and closing the editor 20 times leaves no Konva stage behind (`Konva.stages.length`)
+- [x] A test page shows every design shape with a photo in every frame shape, rotated and flipped, with correct clipping
+- [x] Changing one item out of 200 updates one Konva node (test with a counter)
+- [x] Zooming keeps the point under the pointer in place, within 1 px
+- [x] Opening and closing the editor 20 times leaves no Konva stage behind (`Konva.stages.length`)
+
+## Notes
+
+- A fourth layer, `underlay`, holds the checkerboard: it must be behind the content and never exported.
+- Wheel pan, Mod+wheel zoom and middle-button drag are in `StageController`; story 046 refines them, 045 adds Space.
+- The test page is `/dev/canvas` (no sign-in). Text items are not drawn until story 060.

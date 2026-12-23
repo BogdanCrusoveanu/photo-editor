@@ -18,7 +18,7 @@ export type ShapeSpec =
 export type Fill =
   | { kind: 'none' }                                  // transparent
   | { kind: 'solid'; color: string }                  // '#rrggbb' or '#rrggbbaa'
-  | { kind: 'linear'; angle: number; from: string; to: string };
+  | { kind: 'linear'; angle: number; from: string; to: string }; // degrees as in CSS: 0 up, 90 right
 
 export type Stroke = { width: number; color: string };            // drawn inside the edge
 export type Shadow = { x: number; y: number; blur: number; color: string };
@@ -76,6 +76,7 @@ A circle is `ellipse` with `w === h`, a square is `rect` with `w === h`. Both us
 
 - Documents are immutable. An edit returns a new document and reuses every item it did not touch.
 - Edits are pure functions in `lib/doc/ops.ts`: `(doc, ...args) => doc`. If nothing changed, return the same object.
+- `flipX` and `flipY` mirror the whole item: its shape, fill and photo.
 - Ids come from `crypto.randomUUID()`.
 - `parseDoc(unknown)` validates with zod and upgrades old versions step by step (`migrations[from]`).
   A version newer than `DOC_VERSION` is an error with a clear message.

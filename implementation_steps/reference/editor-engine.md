@@ -29,13 +29,15 @@ undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoL
 
 ## Canvas
 
-Konva stage filling the work area, with three layers:
+Konva stage filling the work area, with four layers:
 
-1. `content`: one group whose `clipFunc` is the design shape. It holds the background and all items.
-2. `outline`: design edge and the grey area around it.
-3. `overlay`: selection handles, guides, marquee. Never exported.
+1. `underlay`: the checkerboard behind a transparent background. Never exported.
+2. `content`: one group whose `clipFunc` is the design shape. It holds the background and all items.
+3. `outline`: design edge. The grey area around the design is the CSS background of the canvas.
+4. `overlay`: selection handles, guides, marquee. Never exported.
 
-Zoom and pan are the stage's scale and position. Zoom range 5% to 1600%.
+Zoom and pan are the stage's scale and position: `view.x` and `view.y` are where the design's top left corner is, in CSS
+pixels of the canvas. Zoom range 5% to 1600%.
 
 ## Rendering items
 

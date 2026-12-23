@@ -96,7 +96,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
 | [040](stories/done/040-editor-store-undo.md) | Editor state, undo and redo | 031 | M | done |
-| [041](stories/todo/041-canvas-rendering.md) | Canvas, zoom and design shape | 040 | L | todo |
+| [041](stories/done/041-canvas-rendering.md) | Canvas, zoom and design shape | 040 | L | done |
 | [042](stories/todo/042-editor-shell.md) | Editor screen | 033, 041 | M | todo |
 | [043](stories/todo/043-select-transform.md) | Select, move, resize, rotate | 042 | L | todo |
 | [044](stories/todo/044-autosave.md) | Autosave | 042 | M | todo |
