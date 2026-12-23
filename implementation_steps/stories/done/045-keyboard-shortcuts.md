@@ -19,7 +19,14 @@ Frequent actions have shortcuts, and users can find them inside the app.
 
 ## Done when
 
-- [ ] Tests: Windows and macOS, a layout where the bracket keys produce letters, capital letters with Caps Lock on, no
+- [x] Tests: Windows and macOS, a layout where the bracket keys produce letters, capital letters with Caps Lock on, no
       shortcut while typing in a field
-- [ ] Tests: no combination is used twice, and every entry has an existing command
-- [ ] Ten quick arrow presses are one undo step
+- [x] Tests: no combination is used twice, and every entry has an existing command
+- [x] Ten quick arrow presses are one undo step
+
+## Notes
+
+- Also touched: `commands.ts` (new commands, `Shell`), `EditorShell`, `TopBar`, `FloatingBar`, `Dialog.svelte` (first focus).
+- The hand tool did nothing yet, so dragging with it is new in `StageController`, with a button in the top bar.
+- Tab and Shift+Tab stay out of the table: story 091 makes the canvas focusable and adds them.
+- Tried by hand in Chromium only. macOS was checked there with a changed `navigator.platform`.

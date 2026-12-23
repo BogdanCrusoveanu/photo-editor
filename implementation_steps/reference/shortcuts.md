@@ -34,10 +34,16 @@ Enter use the suggestion, Escape ignore it, Mod+S save to My PNGs.
 
 Rules:
 
-- Ignore shortcuts while the user types in a field or a dialog is open. Escape still works there.
+- Ignore shortcuts while the user types in a field or a dialog is open. Escape still works there: in a dialog or menu it
+  only closes that, and in a field it also selects nothing, unless the field used it (`defaultPrevented`).
 - Match letters by `event.key`, so every layout works. Match brackets and digits by `event.code`, because many layouts
-  put letters on those keys.
-- Call `preventDefault` only when a command ran.
+  put letters on those keys. If `event.key` is not a Latin letter (Greek, Cyrillic), match letters by `event.code` too.
+- `=`, `-` and `?` count as typed, with Shift or without, and before the place of the key: German has `+` where others
+  have `]`, and it zooms in. `+` is the same as `=`.
+- Ignore everything with Alt: Ctrl+Alt is AltGr, which types characters.
+- Call `preventDefault` only when a command ran. Keys that are held down repeat moves, order, zoom and undo; the other
+  commands run once, and the browser still does not get the key.
+- Space presses a button that was reached with Tab. On one that was clicked with the mouse, it is the hand tool.
 - Do not use Mod+N, Mod+T, Mod+W or Mod+L: browsers keep them.
 
 ## Mouse and trackpad

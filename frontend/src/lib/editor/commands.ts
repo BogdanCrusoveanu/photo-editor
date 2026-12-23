@@ -1,66 +1,92 @@
 // What the user can do in the editor. Buttons, menus and shortcuts all run these, never an edit directly.
+// The keys for them are in `shortcuts.ts`.
 
 import {
   canDelete,
   canSelectOnCanvas,
+  canTransform,
   duplicateItems,
+  moveItems,
   removeItems,
   reorderItems
 } from '#lib/doc/ops.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
-import type { EditorStore } from './store.svelte.ts';
+import type { EditorStore, Tool } from './store.svelte.ts';
+
+/** What a command can ask of the editor around the store. */
+export interface Shell {
+  /** The middle of the canvas stays in place. */
+  zoomTo(zoom: number): void;
+  fit(): void;
+  save(): void;
+  showShortcuts(): void;
+}
 
 export interface Command {
   id: string;
   label: string;
-  /** Each one works, written as in `shortcuts.md`. */
-  shortcut?: readonly string[];
   isEnabled(store: EditorStore): boolean;
-  run(store: EditorStore): void;
+  run(store: EditorStore, shell: Shell): void;
 }
 
 /** How far a duplicate lands from its original, in design pixels. */
 const DUPLICATE_OFFSET = 16;
+const ZOOM_STEP = 1.25;
 
 /** What "select all" takes: not what is hidden, and not what only the layers panel can select. */
 const selectable = (store: EditorStore) =>
   store.doc.items.filter((item) => item.visible && canSelectOnCanvas(item));
 
-function reorder(
-  id: string,
-  label: string,
-  shortcut: string,
-  to: 'front' | 'back' | 'forward' | 'backward'
-): Command {
+function reorder(id: string, label: string, to: 'front' | 'back' | 'forward' | 'backward') {
   const edit = (doc: DesignDoc, store: EditorStore) => reorderItems(doc, store.selection, to);
   return {
     id,
     label,
-    shortcut: [shortcut],
     isEnabled: (store) => edit(store.doc, store) !== store.doc,
     run: (store) => store.commit(label, (doc) => edit(doc, store))
-  };
+  } satisfies Command;
+}
+
+/** Quick presses are one undo step, whatever their direction. */
+function nudge(id: string, dx: number, dy: number) {
+  return {
+    id,
+    label: `Move by ${Math.abs(dx + dy)} px`,
+    isEnabled: (store) =>
+      store.doc.items.some((item) => store.selection.includes(item.id) && canTransform(item)),
+    run: (store) =>
+      store.commit('Move', (doc) => moveItems(doc, store.selection, dx, dy), { coalesce: 'nudge' })
+  } satisfies Command;
+}
+
+function chooseTool(id: string, label: string, tool: Tool) {
+  return {
+    id,
+    label,
+    // A drag goes on with the tool that it was begun with.
+    isEnabled: (store) => store.live === null,
+    run: (store) => {
+      store.tool = tool;
+    }
+  } satisfies Command;
 }
 
 export const commands = {
   undo: {
     id: 'undo',
     label: 'Undo',
-    shortcut: ['Mod+Z'],
     isEnabled: (store) => store.canUndo,
     run: (store) => store.undo()
   },
   redo: {
     id: 'redo',
     label: 'Redo',
-    shortcut: ['Mod+Shift+Z', 'Mod+Y'],
     isEnabled: (store) => store.canRedo,
     run: (store) => store.redo()
   },
   duplicate: {
     id: 'duplicate',
     label: 'Duplicate',
-    shortcut: ['Mod+D'],
     isEnabled: (store) => store.selection.length > 0,
     run: (store) => {
       let copies: string[] = [];
@@ -78,7 +104,6 @@ export const commands = {
   delete: {
     id: 'delete',
     label: 'Delete',
-    shortcut: ['Delete', 'Backspace'],
     isEnabled: (store) =>
       store.doc.items.some((item) => store.selection.includes(item.id) && canDelete(item)),
     run: (store) => store.commit('Delete', (doc) => removeItems(doc, store.selection))
@@ -86,7 +111,6 @@ export const commands = {
   selectAll: {
     id: 'selectAll',
     label: 'Select all',
-    shortcut: ['Mod+A'],
     isEnabled: (store) => selectable(store).length > 0,
     run: (store) => {
       store.selection = selectable(store).map((item) => item.id);
@@ -95,14 +119,62 @@ export const commands = {
   selectNone: {
     id: 'selectNone',
     label: 'Select nothing',
-    shortcut: ['Escape'],
     isEnabled: (store) => store.selection.length > 0,
     run: (store) => {
       store.selection = [];
     }
   },
-  forward: reorder('forward', 'Bring forward', 'Mod+]', 'forward'),
-  backward: reorder('backward', 'Send backward', 'Mod+[', 'backward'),
-  toFront: reorder('toFront', 'Bring to front', 'Mod+Shift+]', 'front'),
-  toBack: reorder('toBack', 'Send to back', 'Mod+Shift+[', 'back')
+  nudgeLeft: nudge('nudgeLeft', -1, 0),
+  nudgeRight: nudge('nudgeRight', 1, 0),
+  nudgeUp: nudge('nudgeUp', 0, -1),
+  nudgeDown: nudge('nudgeDown', 0, 1),
+  nudgeLeftFar: nudge('nudgeLeftFar', -10, 0),
+  nudgeRightFar: nudge('nudgeRightFar', 10, 0),
+  nudgeUpFar: nudge('nudgeUpFar', 0, -10),
+  nudgeDownFar: nudge('nudgeDownFar', 0, 10),
+  forward: reorder('forward', 'Bring forward', 'forward'),
+  backward: reorder('backward', 'Send backward', 'backward'),
+  toFront: reorder('toFront', 'Bring to front', 'front'),
+  toBack: reorder('toBack', 'Send to back', 'back'),
+  selectTool: chooseTool('selectTool', 'Select tool', 'select'),
+  handTool: chooseTool('handTool', 'Hand tool', 'hand'),
+  // Zooming is always on, also at the limits: the browser would zoom the page instead.
+  zoomIn: {
+    id: 'zoomIn',
+    label: 'Zoom in',
+    isEnabled: () => true,
+    run: (store, shell) => shell.zoomTo(store.view.zoom * ZOOM_STEP)
+  },
+  zoomOut: {
+    id: 'zoomOut',
+    label: 'Zoom out',
+    isEnabled: () => true,
+    run: (store, shell) => shell.zoomTo(store.view.zoom / ZOOM_STEP)
+  },
+  zoomFull: {
+    id: 'zoomFull',
+    label: 'Zoom to 100%',
+    isEnabled: () => true,
+    run: (_, shell) => shell.zoomTo(1)
+  },
+  zoomFit: {
+    id: 'zoomFit',
+    label: 'Fit the design on screen',
+    isEnabled: () => true,
+    run: (_, shell) => shell.fit()
+  },
+  save: {
+    id: 'save',
+    label: 'Save now',
+    isEnabled: () => true,
+    run: (_, shell) => shell.save()
+  },
+  showShortcuts: {
+    id: 'showShortcuts',
+    label: 'Keyboard shortcuts',
+    isEnabled: () => true,
+    run: (_, shell) => shell.showShortcuts()
+  }
 } satisfies Record<string, Command>;
+
+export type CommandId = keyof typeof commands;

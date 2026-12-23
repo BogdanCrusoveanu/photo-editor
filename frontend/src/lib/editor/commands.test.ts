@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createDoc, createShape } from '#lib/doc/create.ts';
-import { commands } from './commands.ts';
+import { commands, type Shell } from './commands.ts';
 import { EditorStore } from './store.svelte.ts';
 
 /** Back to front: a, b (locked), c, d (hidden). */
@@ -82,4 +82,55 @@ test('undo and redo follow the history', () => {
   expect(commands.redo.isEnabled(store)).toBe(true);
   commands.redo.run(store);
   expect(order(store)).toBe('bcda');
+});
+
+test.each([
+  ['nudgeLeft', -1, 0],
+  ['nudgeRight', 1, 0],
+  ['nudgeUp', 0, -1],
+  ['nudgeDown', 0, 1],
+  ['nudgeLeftFar', -10, 0],
+  ['nudgeRightFar', 10, 0],
+  ['nudgeUpFar', 0, -10],
+  ['nudgeDownFar', 0, 10]
+] as const)('%s moves the selection, but nothing that is locked', (name, dx, dy) => {
+  const store = open();
+  const before = store.doc.items;
+  expect(commands[name].isEnabled(store)).toBe(false);
+  store.selection = ['b'];
+  expect(commands[name].isEnabled(store)).toBe(false);
+  store.selection = ['a', 'b'];
+  expect(commands[name].isEnabled(store)).toBe(true);
+  commands[name].run(store);
+  expect(store.doc.items[0]).toEqual({ ...before[0]!, x: before[0]!.x + dx, y: before[0]!.y + dy });
+  expect(store.doc.items.slice(1)).toEqual(before.slice(1));
+  expect(store.undoLabel).toBe('Move');
+});
+
+test('the tools are chosen, but not in the middle of a drag', () => {
+  const store = open();
+  commands.handTool.run(store);
+  expect(store.tool).toBe('hand');
+  commands.selectTool.run(store);
+  expect(store.tool).toBe('select');
+  expect(commands.handTool.isEnabled(store)).toBe(true);
+  store.live = { kind: 'move', x: 0, y: 0, w: 1, h: 1, rotation: 0, pointer: { x: 0, y: 0 } };
+  expect(commands.handTool.isEnabled(store)).toBe(false);
+  expect(commands.selectTool.isEnabled(store)).toBe(false);
+});
+
+test('zoom, fit, save and help are asked of the editor around the store', () => {
+  const store = open();
+  store.view = { zoom: 2, x: 0, y: 0 };
+  const shell = { zoomTo: vi.fn(), fit: vi.fn(), save: vi.fn(), showShortcuts: vi.fn() };
+  const names = ['zoomIn', 'zoomOut', 'zoomFull', 'zoomFit', 'save', 'showShortcuts'] as const;
+  for (const name of names) {
+    expect(commands[name].isEnabled()).toBe(true);
+    commands[name].run(store, shell satisfies Shell);
+  }
+  expect(shell.zoomTo.mock.calls).toEqual([[2.5], [1.6], [1]]);
+  for (const call of [shell.fit, shell.save, shell.showShortcuts]) {
+    expect(call).toHaveBeenCalledTimes(1);
+  }
+  expect(store.canUndo).toBe(false);
 });

@@ -1,51 +1,86 @@
 <script lang="ts">
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Hand from '@lucide/svelte/icons/hand';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
   import Redo from '@lucide/svelte/icons/redo-2';
   import Undo from '@lucide/svelte/icons/undo-2';
+  import { mergeProps } from 'bits-ui';
   import { tick } from 'svelte';
   import { resolve } from '$app/paths';
   import Button from '#lib/ui/Button.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import Menu, { type MenuItem } from '#lib/ui/Menu.svelte';
+  import Tooltip from '#lib/ui/Tooltip.svelte';
   import type { Autosave } from './autosave.svelte.ts';
-  import { commands } from './commands.ts';
+  import { commands, type Command, type CommandId, type Shell } from './commands.ts';
   import SaveState from './SaveState.svelte';
+  import { keysOf } from './shortcuts.ts';
   import { getEditor } from './store.svelte.ts';
 
   type Props = {
     name: string;
     onrename: (name: string) => void;
-    onzoom: (zoom: number) => void;
-    onfit: () => void;
     /** Whether there is little room, which leaves some buttons to the zoom menu. */
     narrow: boolean;
     autosave: Autosave;
+    shell: Shell;
   };
 
-  let { name, onrename, onzoom, onfit, narrow, autosave }: Props = $props();
+  let { name, onrename, narrow, autosave, shell }: Props = $props();
 
   const store = getEditor();
-  const ZOOM_STEP = 1.25;
 
   /** "Move" becomes "Undo move". */
   const titled = (verb: string, action: string | undefined) =>
     action ? `${verb} ${action[0]!.toLowerCase()}${action.slice(1)}` : verb;
 
-  const zoomIn = () => onzoom(store.view.zoom * ZOOM_STEP);
-  const zoomOut = () => onzoom(store.view.zoom / ZOOM_STEP);
+  function entry(
+    id: CommandId,
+    label: string = commands[id].label
+  ): Exclude<MenuItem, 'separator'> {
+    const command: Command = commands[id];
+    return {
+      label,
+      shortcut: keysOf(id),
+      disabled: !command.isEnabled(store),
+      onselect: () => command.run(store, shell)
+    };
+  }
+
+  /** The hand button goes back to the select tool when it is pressed again. */
+  const otherTool = $derived(store.tool === 'hand' ? 'selectTool' : 'handTool');
   const percent = $derived(`${Math.round(store.view.zoom * 100)}%`);
-  const zooms: MenuItem[] = [
-    { label: 'Zoom in', onselect: zoomIn },
-    { label: 'Zoom out', onselect: zoomOut },
+  const zooms = $derived<MenuItem[]>([
+    entry('zoomIn'),
+    entry('zoomOut'),
     'separator',
-    { label: '50%', onselect: () => onzoom(0.5) },
-    { label: '100%', onselect: () => onzoom(1) },
-    { label: '200%', onselect: () => onzoom(2) },
+    { label: '50%', onselect: () => shell.zoomTo(0.5) },
+    entry('zoomFull', '100%'),
+    { label: '200%', onselect: () => shell.zoomTo(2) },
     'separator',
-    { label: 'Fit', onselect: () => onfit() }
-  ];
+    entry('zoomFit', 'Fit'),
+    ...(narrow ? ['separator' as const, entry(otherTool)] : [])
+  ]);
+  /** Whether the help was chosen in the menu that is closing. */
+  let helpNext = false;
+  const more = $derived<MenuItem[]>([
+    entry('selectAll'),
+    entry('save'),
+    'separator',
+    { ...entry('showShortcuts'), onselect: () => (helpNext = true) }
+  ]);
+
+  /**
+   * Opens the help only once the menu's button has the focus again. The help then takes it from
+   * there, and gives it back there.
+   */
+  function moreClosed() {
+    if (!helpNext) return;
+    helpNext = false;
+    queueMicrotask(() => commands.showShortcuts.run(store, shell));
+  }
 
   let renaming = $state(false);
   let draft = $state('');
@@ -118,6 +153,7 @@
   <div class="flex">
     <IconButton
       label={titled('Undo', store.undoLabel)}
+      shortcut={keysOf('undo')}
       disabled={!commands.undo.isEnabled(store)}
       onclick={() => commands.undo.run(store)}
     >
@@ -125,6 +161,7 @@
     </IconButton>
     <IconButton
       label={titled('Redo', store.redoLabel)}
+      shortcut={keysOf('redo')}
       disabled={!commands.redo.isEnabled(store)}
       onclick={() => commands.redo.run(store)}
     >
@@ -134,14 +171,51 @@
 
   <div class="flex items-center">
     {#if !narrow}
-      <IconButton label="Zoom out" onclick={zoomOut}><Minus size={16} /></IconButton>
+      <!-- Off during a drag on the canvas, but it does not blink with each one. -->
+      <IconButton
+        class="disabled:opacity-100"
+        label={commands.handTool.label}
+        shortcut={keysOf('handTool')}
+        pressed={store.tool === 'hand'}
+        disabled={!commands[otherTool].isEnabled(store)}
+        onclick={() => commands[otherTool].run(store)}
+      >
+        <Hand size={16} />
+      </IconButton>
+      <IconButton
+        label={commands.zoomOut.label}
+        shortcut={keysOf('zoomOut')}
+        onclick={() => commands.zoomOut.run(store, shell)}
+      >
+        <Minus size={16} />
+      </IconButton>
     {/if}
     <Menu label={percent} name="Zoom, {percent}" class="min-w-16 tabular-nums" items={zooms} />
     {#if !narrow}
-      <IconButton label="Zoom in" onclick={zoomIn}><Plus size={16} /></IconButton>
-      <Button variant="ghost" onclick={onfit}>Fit</Button>
+      <IconButton
+        label={commands.zoomIn.label}
+        shortcut={keysOf('zoomIn')}
+        onclick={() => commands.zoomIn.run(store, shell)}
+      >
+        <Plus size={16} />
+      </IconButton>
+      <Tooltip text={commands.zoomFit.label} shortcut={keysOf('zoomFit')}>
+        {#snippet trigger(props)}
+          <Button
+            {...mergeProps(props, { onclick: () => commands.zoomFit.run(store, shell) })}
+            variant="ghost"
+          >
+            Fit
+          </Button>
+        {/snippet}
+      </Tooltip>
     {/if}
   </div>
+
+  <!-- A phone has no room for it beside the name, and hardly ever a keyboard. -->
+  <Menu label="More" class="max-sm:hidden" items={more} oncloseautofocus={moreClosed}>
+    {#snippet icon()}<Ellipsis size={16} />{/snippet}
+  </Menu>
 
   <!-- Story 070 makes it work. -->
   <Button variant="primary" disabled>Export</Button>

@@ -100,7 +100,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | [042](stories/done/042-editor-shell.md) | Editor screen | 033, 041 | M | done |
 | [043](stories/done/043-select-transform.md) | Select, move, resize, rotate | 042 | L | done |
 | [044](stories/done/044-autosave.md) | Autosave | 042 | M | done |
-| [045](stories/todo/045-keyboard-shortcuts.md) | Keyboard shortcuts | 043 | M | todo |
+| [045](stories/done/045-keyboard-shortcuts.md) | Keyboard shortcuts | 043 | M | done |
 | [046](stories/todo/046-gestures.md) | Touch and trackpad gestures | 043 | M | todo |
 
 ### Phase 5: Composing
@@ -159,3 +159,4 @@ Ideas that are not planned yet live in `backlog.md`.
 
 | ID | Bug | Severity | Status |
 |---|---|---|---|
+| [BUG-001](bugs/todo/BUG-001-flaky-autosave-test.md) | An autosave test fails now and then | low | todo |

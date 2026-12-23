@@ -65,7 +65,10 @@
 <!-- A finger or a trackpad over the canvas must not zoom the page or go back a page. The wheel is
   taken by `StageController`. -->
 <div
-  class="relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg"
+  class={[
+    'relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg',
+    store.tool === 'hand' && 'cursor-grab active:cursor-grabbing'
+  ]}
   {@attach noPageZoom}
 >
   <!-- Absolute, so that the canvas never decides how large its place is. -->

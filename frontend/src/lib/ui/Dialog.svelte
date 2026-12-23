@@ -9,15 +9,24 @@
     description?: string;
     children?: Snippet;
     actions?: Snippet;
+    /** Call `preventDefault` on the event to focus something else than the first button. */
+    onopenautofocus?: (event: Event) => void;
   };
 
-  let { open = $bindable(), title, description, children, actions }: Props = $props();
+  let {
+    open = $bindable(),
+    title,
+    description,
+    children,
+    actions,
+    onopenautofocus
+  }: Props = $props();
 </script>
 
 <Dialog.Root bind:open>
   <Dialog.Portal>
     <Dialog.Overlay class="ui-overlay" />
-    <Dialog.Content class="ui-dialog">
+    <Dialog.Content class="ui-dialog" onOpenAutoFocus={onopenautofocus}>
       <div class="flex items-start justify-between gap-3">
         <Dialog.Title class="text-xl font-semibold">{title}</Dialog.Title>
         <Dialog.Close class="ui-button ui-button-ghost ui-icon-button" aria-label="Close">

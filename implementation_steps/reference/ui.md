@@ -12,7 +12,7 @@
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ ‹ Designs   Name · Saved      ↶ ↷      − 100% +  Fit        [ Export ] │  top bar, 52 px
+│ ‹ Designs   Name · Saved      ↶ ↷   ✋ − 100% +  Fit   ⋯   [ Export ] │  top bar, 52 px
 ├────┬───────────────┬─────────────────────────────────────┬─────────────┤
 │ Ph │ panel of the  │                                     │ Properties  │
 │ La │ chosen tool:  │              canvas                 │ of the      │
@@ -24,6 +24,8 @@
 ```
 
 - Left strip, icon with label: Photos, Layers, Collage, Shapes, Text.
+- ✋ is the hand tool. ⋯ has Select all, Save now and Keyboard shortcuts. Under 900 px the hand tool moves into the zoom
+  menu, and under 640 px ⋯ is hidden.
 - The floating bar sits above the selection with the most used actions: Fit, Remove background, Lock, Duplicate, Delete.
 - Under 900 px wide: strip at the bottom, panels open as sheets from the bottom, one at a time. The strip then also has
   Properties, in place of the right panel.

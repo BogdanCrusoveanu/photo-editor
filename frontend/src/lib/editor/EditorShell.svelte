@@ -13,10 +13,13 @@
   import { toasts } from '#lib/ui/toasts.svelte.ts';
   import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
+  import type { Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
+  import { Keyboard } from './shortcuts.ts';
+  import ShortcutsDialog from './ShortcutsDialog.svelte';
   import { EditorStore, setEditor } from './store.svelte.ts';
   import ToolStrip from './ToolStrip.svelte';
   import TopBar from './TopBar.svelte';
@@ -60,6 +63,15 @@
     untrack(() => autosave.changed());
   });
 
+  let helpOpen = $state(false);
+  const shell: Shell = {
+    zoomTo: (zoom) => canvas?.zoomTo(zoom),
+    fit: () => canvas?.fit(),
+    save: () => autosave.saveNow(),
+    showShortcuts: () => (helpOpen = true)
+  };
+  const keyboard = new Keyboard(store, shell);
+
   /** Goes where the user last asked to go. */
   let leave = () => {};
   /** Whether that waits for a save. */
@@ -91,17 +103,6 @@
     }
   }
 
-  /** Story 045 moves this into the table of shortcuts. */
-  function saveShortcut(event: KeyboardEvent) {
-    const mod = event.ctrlKey || event.metaKey;
-    if (!mod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return;
-    const elsewhere = 'input, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]';
-    if (event.target instanceof Element && event.target.closest(elsewhere)) return;
-    event.preventDefault();
-    // Held down, it would start the waiting time and the messages over again and again.
-    if (!event.repeat) autosave.saveNow();
-  }
-
   /** The focus goes back to the button that opens the sheet, not to nowhere. */
   function closeSheet() {
     const button = document.querySelector<HTMLElement>(`[data-panel="${panels.sheet}"]`);
@@ -116,7 +117,10 @@
       'keydown',
       (event) => {
         // Escape can belong to something inside, or to an input method that is composing.
-        if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) closeSheet();
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        // It closes the sheet alone, and the selection stays.
+        event.preventDefault();
+        closeSheet();
       },
       { signal: listeners.signal }
     );
@@ -128,7 +132,14 @@
   <title>{name} · {APP_NAME}</title>
 </svelte:head>
 
-<svelte:window ononline={() => autosave.online()} onkeydown={saveShortcut} />
+<svelte:window
+  ononline={() => autosave.online()}
+  onkeydown={keyboard.down}
+  onkeyup={keyboard.up}
+  onfocusin={keyboard.focus}
+  onpointerdown={keyboard.press}
+  onblur={keyboard.release}
+/>
 
 <!-- What each panel holds comes with the story that builds it. -->
 {#snippet content(panel: Panel)}
@@ -156,14 +167,7 @@
 {/snippet}
 
 <div class="flex h-dvh flex-col overflow-hidden">
-  <TopBar
-    {name}
-    {narrow}
-    {autosave}
-    onrename={rename}
-    onzoom={(zoom) => canvas?.zoomTo(zoom)}
-    onfit={() => canvas?.fit()}
-  />
+  <TopBar {name} {narrow} {autosave} {shell} onrename={rename} />
 
   <!-- Reversed when narrow, which puts the strip at the bottom. -->
   <div class={['flex min-h-0 flex-1', narrow && 'flex-col-reverse']}>
@@ -202,6 +206,7 @@
   </div>
 </div>
 
+<ShortcutsDialog bind:open={helpOpen} />
 <ConflictDialog {autosave} {name} />
 <ConfirmDialog
   bind:open={confirmLeave}

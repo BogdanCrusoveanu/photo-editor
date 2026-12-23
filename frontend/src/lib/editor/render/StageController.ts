@@ -69,6 +69,7 @@ export class StageController {
   private readonly nodes: ItemNodes = new Map();
   private readonly images: ImageCache;
   private readonly select: SelectTool;
+  private readonly store: EditorStore;
   private readonly onview: StageOptions['onview'];
   private readonly listeners = new AbortController();
   private stopWatchingRatio = () => {};
@@ -82,6 +83,7 @@ export class StageController {
     private readonly container: HTMLDivElement,
     { store, onview, urlOf }: StageOptions
   ) {
+    this.store = store;
     this.onview = onview;
     this.images = new ImageCache(() => this.content.batchDraw(), urlOf);
     this.stage = new Stage({ container, width: 0, height: 0 });
@@ -228,7 +230,10 @@ export class StageController {
     ctx.stroke();
   }
 
-  /** Wheel to move, Mod+wheel to zoom, middle button to drag. More gestures come in story 046. */
+  /**
+   * Wheel to move, Mod+wheel to zoom, middle button or the hand tool to drag. More gestures come in
+   * story 046.
+   */
   private listen() {
     const { signal } = this.listeners;
     const target = this.container;
@@ -257,8 +262,10 @@ export class StageController {
     target.addEventListener(
       'pointerdown',
       (event) => {
-        if (event.button !== 1) return;
-        event.preventDefault();
+        const hand = event.button === 0 && this.store.tool === 'hand';
+        if (from || (event.button !== 1 && !hand)) return;
+        // The middle button would start the browser's own scrolling.
+        if (!hand) event.preventDefault();
         target.setPointerCapture(event.pointerId);
         from = { id: event.pointerId, x: event.clientX, y: event.clientY };
       },

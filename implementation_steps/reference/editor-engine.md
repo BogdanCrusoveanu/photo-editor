@@ -80,3 +80,7 @@ returns a canvas. Screen, export and thumbnails share this path, so never draw a
 
 1. Pure edit in `lib/doc/ops.ts` with tests. 2. Command in `lib/editor/commands.ts` (label, `isEnabled`, `run`).
 3. Buttons, menus and shortcuts all call the command, never the edit directly.
+4. Its keys go into the table in `lib/editor/shortcuts.ts`. The help dialog follows by itself; tooltips and menus show
+   `keysOf(id)`.
+
+`run(store, shell)` gets what lies outside the store from `shell`: zoom, fit, save, help. `EditorShell` makes it.

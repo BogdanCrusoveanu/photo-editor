@@ -5,16 +5,17 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { normalizeAngle, rotatedBounds, uniteBoxes } from '#lib/doc/geometry.ts';
   import IconButton from '#lib/ui/IconButton.svelte';
-  import { commands, type Command } from './commands.ts';
+  import { commands } from './commands.ts';
   import { barPosition } from './floating.ts';
+  import { keysOf } from './shortcuts.ts';
   import { getEditor } from './store.svelte.ts';
 
   const store = getEditor();
 
   const actions = [
-    { command: commands.duplicate, icon: Copy },
-    { command: commands.delete, icon: Trash2 }
-  ];
+    { id: 'duplicate', icon: Copy },
+    { id: 'delete', icon: Trash2 }
+  ] as const;
 
   let width = $state(0);
   let height = $state(0);
@@ -44,8 +45,6 @@
     if (live?.kind === 'rotate') return `${normalizeAngle(Math.round(live.rotation)) || 0}°`;
     return null;
   });
-
-  const run = (command: Command) => command.run(store);
 </script>
 
 <div
@@ -63,11 +62,13 @@
       bind:offsetWidth={barWidth}
       bind:offsetHeight={barHeight}
     >
-      {#each actions as { command, icon: Icon } (command.id)}
+      {#each actions as { id, icon: Icon } (id)}
+        {const command = $derived(commands[id])}
         <IconButton
           label={command.label}
+          shortcut={keysOf(id)}
           disabled={!command.isEnabled(store)}
-          onclick={() => run(command)}
+          onclick={() => command.run(store)}
         >
           <Icon size={16} />
         </IconButton>
