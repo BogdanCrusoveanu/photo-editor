@@ -13,11 +13,11 @@ export type Opened =
   | { state: 'newer' }
   | { state: 'failed'; message: string };
 
-const path = (id: string) => `/api/designs/${encodeURIComponent(id)}`;
+export const designPath = (id: string) => `/api/designs/${encodeURIComponent(id)}`;
 
 export async function openDesign(id: string): Promise<Opened> {
   try {
-    const design = await get<Design>(path(id));
+    const design = await get<Design>(designPath(id));
     return { state: 'ready', design, doc: parseDoc(design.doc) };
   } catch (error) {
     if (error instanceof NewerDocError) return { state: 'newer' };
@@ -49,7 +49,7 @@ export function renamer(
       // Replaced while it waited.
       if (name !== latest) return;
       try {
-        await patch<DesignSummary>(path(id), { name });
+        await patch<DesignSummary>(designPath(id), { name });
         saved = name;
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;

@@ -2,13 +2,18 @@
   // The frame of the editor around the canvas. One for each open design.
 
   import X from '@lucide/svelte/icons/x';
+  import { onDestroy, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import { beforeNavigate, goto } from '$app/navigation';
   import type { Design } from '#lib/api/generated/Design.ts';
   import { APP_NAME } from '#lib/app.ts';
   import type { DesignDoc } from '#lib/doc/types.ts';
+  import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
+  import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
+  import ConflictDialog from './ConflictDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
@@ -47,6 +52,56 @@
     (message) => toasts.show(message)
   );
 
+  // svelte-ignore state_referenced_locally
+  const autosave = new Autosave(store, design, (message) => toasts.show(message));
+  onDestroy(() => autosave.stop());
+  $effect(() => {
+    void [store.doc, store.isChanging];
+    untrack(() => autosave.changed());
+  });
+
+  /** Goes where the user last asked to go. */
+  let leave = () => {};
+  /** Whether that waits for a save. */
+  let waiting = false;
+  let confirmLeave = $state(false);
+
+  beforeNavigate((navigation) => {
+    if (!autosave.dirty) return;
+    // When the page is being closed, this shows the browser's warning.
+    navigation.cancel();
+    if (navigation.willUnload || !navigation.to) return;
+    const { url } = navigation.to;
+    leave = () => {
+      if (navigation.type === 'popstate') history.go(navigation.delta);
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- an address from the router
+      else goto(url);
+    };
+    if (!waiting) saveAndLeave();
+  });
+
+  async function saveAndLeave() {
+    waiting = true;
+    try {
+      // A conflict that was left open has been asked about before. Then there must be a way out.
+      if (!autosave.conflict && (await autosave.saveNow())) leave();
+      else if (!autosave.asking) confirmLeave = true;
+    } finally {
+      waiting = false;
+    }
+  }
+
+  /** Story 045 moves this into the table of shortcuts. */
+  function saveShortcut(event: KeyboardEvent) {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return;
+    const elsewhere = 'input, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]';
+    if (event.target instanceof Element && event.target.closest(elsewhere)) return;
+    event.preventDefault();
+    // Held down, it would start the waiting time and the messages over again and again.
+    if (!event.repeat) autosave.saveNow();
+  }
+
   /** The focus goes back to the button that opens the sheet, not to nowhere. */
   function closeSheet() {
     const button = document.querySelector<HTMLElement>(`[data-panel="${panels.sheet}"]`);
@@ -72,6 +127,8 @@
 <svelte:head>
   <title>{name} · {APP_NAME}</title>
 </svelte:head>
+
+<svelte:window ononline={() => autosave.online()} onkeydown={saveShortcut} />
 
 <!-- What each panel holds comes with the story that builds it. -->
 {#snippet content(panel: Panel)}
@@ -102,6 +159,7 @@
   <TopBar
     {name}
     {narrow}
+    {autosave}
     onrename={rename}
     onzoom={(zoom) => canvas?.zoomTo(zoom)}
     onfit={() => canvas?.fit()}
@@ -143,3 +201,15 @@
     {/if}
   </div>
 </div>
+
+<ConflictDialog {autosave} {name} />
+<ConfirmDialog
+  bind:open={confirmLeave}
+  title="Leave without saving?"
+  message="Your last changes are not saved, and leaving loses them."
+  confirmLabel="Leave without saving"
+  onconfirm={() => {
+    autosave.forget();
+    leave();
+  }}
+/>

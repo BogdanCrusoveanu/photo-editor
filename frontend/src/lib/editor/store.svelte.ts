@@ -34,11 +34,16 @@ export class EditorStore {
   /** What the history offers, copied here because `History` itself is not reactive. */
   private steps = $state.raw<{ undo?: string; redo?: string }>({});
   /** The state at `begin`, while a change is open. */
-  private pending: (Snapshot & { label: string }) | null = null;
+  private pending = $state.raw<(Snapshot & { label: string }) | null>(null);
 
   constructor(doc: DesignDoc, options?: HistoryOptions) {
     this.doc = doc;
     this.history = new History(options);
+  }
+
+  /** Whether a change is open: after `begin`, and before `end` or `cancel`. */
+  get isChanging() {
+    return this.pending !== null;
   }
 
   get canUndo() {

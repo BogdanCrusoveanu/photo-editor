@@ -4,12 +4,14 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Redo from '@lucide/svelte/icons/redo-2';
   import Undo from '@lucide/svelte/icons/undo-2';
-  import { tick, type Snippet } from 'svelte';
+  import { tick } from 'svelte';
   import { resolve } from '$app/paths';
   import Button from '#lib/ui/Button.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import Menu, { type MenuItem } from '#lib/ui/Menu.svelte';
+  import type { Autosave } from './autosave.svelte.ts';
   import { commands } from './commands.ts';
+  import SaveState from './SaveState.svelte';
   import { getEditor } from './store.svelte.ts';
 
   type Props = {
@@ -19,11 +21,10 @@
     onfit: () => void;
     /** Whether there is little room, which leaves some buttons to the zoom menu. */
     narrow: boolean;
-    /** Filled by story 044. */
-    saveState?: Snippet;
+    autosave: Autosave;
   };
 
-  let { name, onrename, onzoom, onfit, narrow, saveState }: Props = $props();
+  let { name, onrename, onzoom, onfit, narrow, autosave }: Props = $props();
 
   const store = getEditor();
   const ZOOM_STEP = 1.25;
@@ -88,7 +89,7 @@
   <div class="flex min-w-0 flex-1 items-center gap-2">
     {#if renaming}
       <input
-        class="ui-input max-w-64"
+        class="ui-input min-w-0 max-w-64"
         aria-label="Design name"
         maxlength="120"
         bind:value={draft}
@@ -97,17 +98,21 @@
         {@attach edit}
       />
     {:else}
+      <!-- On a phone there is no room for the name and a problem. -->
       <button
         bind:this={nameButton}
         type="button"
-        class="ui-button ui-button-ghost min-w-0 !px-2 font-semibold"
+        class={[
+          'ui-button ui-button-ghost min-w-0 shrink-[99] !px-2 font-semibold',
+          autosave.problem && 'max-sm:hidden'
+        ]}
         title="Rename"
         onclick={startRename}
       >
         <span class="truncate">{name}</span>
       </button>
     {/if}
-    {@render saveState?.()}
+    <SaveState {autosave} />
   </div>
 
   <div class="flex">

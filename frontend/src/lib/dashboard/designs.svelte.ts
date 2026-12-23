@@ -12,8 +12,8 @@ export function failure(error: unknown): string {
   return error.message;
 }
 
-export function createDesign(doc: DesignDoc): Promise<Design> {
-  return post<Design>('/api/designs', { name: 'Untitled design', doc });
+export function createDesign(doc: DesignDoc, name = 'Untitled design'): Promise<Design> {
+  return post<Design>('/api/designs', { name, doc });
 }
 
 export class DesignList {

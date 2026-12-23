@@ -13,7 +13,7 @@ view = $state.raw({ zoom: 1, x: 0, y: 0 });   // not part of undo
 live = $state.raw<Live | null>(null);         // only during a drag: kind, x, y, w, h, rotation, pointer
 
 commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
-begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void
+begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void     // plus isChanging, in between
 undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoLabel
 ```
 
@@ -27,6 +27,18 @@ undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoL
 - `coalesce`: calls with the same key within 600 ms share one entry (arrow-key nudges, typing in a number field).
 - Undo restores document and selection. It never changes zoom, tool or saved state on the server.
 - Uploads are not undone, only their use in the design.
+
+## Saving
+
+`lib/editor/autosave.svelte.ts` exports `class Autosave`, one per open design, made by `EditorShell`.
+
+- It compares `store.doc` by reference with what the server holds, so every change of the document is saved by itself.
+- 1.5 s after the last change, at most 10 s after the first, one save at a time, and never while `store.isChanging`.
+- `state` is `saved`, `saving`, `offline` (tries again by itself) or `failed` (refused, needs an edit or the user).
+- `conflict` is set when the design was changed or deleted elsewhere. Nothing is saved until the user has chosen.
+- A 409 after a lost answer can come from our own earlier save. It is ours only if the server has the very next revision
+  with a document that we sent and got no answer for. Anything else is a conflict.
+- `saveNow()` resolves to whether the server has everything. Await it before doing something with the saved design.
 
 ## Canvas
 

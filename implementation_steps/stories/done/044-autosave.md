@@ -22,7 +22,15 @@ Work is saved without thinking about it, and nobody loses edits because of a sec
 
 ## Done when
 
-- [ ] Tests with fake timers and a fake API: burst of edits gives one save; edit during a save gives a second; retry after
+- [x] Tests with fake timers and a fake API: burst of edits gives one save; edit during a save gives a second; retry after
       failure; 409 stops all saving
-- [ ] By hand: two tabs on one design show the dialog, and both choices keep the work
-- [ ] By hand: stop the server, edit, start it again, and the design is saved
+- [x] By hand: two tabs on one design show the dialog, and both choices keep the work
+- [x] By hand: stop the server, edit, start it again, and the design is saved
+
+## Notes
+
+- Also touched: `EditorShell`, `SaveState` and `ConflictDialog.svelte`, `store.isChanging`, `open.ts`, `createDesign`.
+- "Load the other version" is an undo step, so Undo brings the user's own version back and saves it.
+- A design deleted elsewhere (404) shows the same dialog, with only "Keep mine as a copy".
+- If saving fails while leaving inside the app, a dialog offers to leave without saving.
+- Mod+S is handled in `EditorShell` until story 045 moves it into its table.
