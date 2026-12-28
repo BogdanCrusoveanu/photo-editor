@@ -21,7 +21,13 @@ Users pick a grid, add photos and get a finished collage, with spacing they can 
 
 ## Done when
 
-- [ ] Six photos and a six-cell layout make a filled collage in at most three actions
-- [ ] Changing the gap keeps each photo's zoom and pan and is one undo entry per slider move
-- [ ] Tests: in every layout the cells stay inside the design and do not overlap, for gap 0 and 100
-- [ ] A collage in a circle design is clipped to the circle
+- [x] Six photos and a six-cell layout make a filled collage in at most three actions
+- [x] Changing the gap keeps each photo's zoom and pan and is one undo entry per slider move
+- [x] Tests: in every layout the cells stay inside the design and do not overlap, for gap 0 and 100
+- [x] A collage in a circle design is clipped to the circle
+
+## Notes
+
+- Also changed: `photos.ts` (fill empty cells), `ops.ts` (a moved cell leaves), `resizeDoc.ts`, `select.ts` (swap).
+- Free photos that are locked or hidden do not move into cells.
+- A file dropped on the panel needs no code of its own: the editor already takes files dropped anywhere.

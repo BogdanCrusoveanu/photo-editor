@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createDoc, createShape } from '#lib/doc/create.ts';
+import { createDoc, createPhoto, createShape } from '#lib/doc/create.ts';
 import { cornerPoints, type Point } from '#lib/doc/geometry.ts';
 import type { DesignDoc, Item } from '#lib/doc/types.ts';
 import { ImageCache } from '../render/imageCache.ts';
@@ -441,5 +441,61 @@ describe('snapping', () => {
     await up(to);
     expect(guides()).toEqual([]);
     expect(item('a')).toMatchObject({ x: 300, w: 300, h: 100 });
+  });
+});
+
+describe('swapping collage cells', () => {
+  const content = { assetId: 'a', fit: 'cover' as const, zoom: 2, panX: 0.5, panY: 0 };
+  const cell = (id: string, x: number, more: Parameters<typeof createPhoto>[0] = {}) =>
+    createPhoto({ id, x, y: 200, w: 200, h: 200, cell: id, lock: 'position', ...more });
+  const cells = () => [cell('left', 200, { content }), cell('right', 500)];
+
+  test('a drag to another cell moves the photo, as one undo step', async () => {
+    const { store, drag, up, item, undo, shaking } = setup(cells());
+    await drag({ x: 200, y: 200 }, { x: 500, y: 200 });
+    expect(shaking()).toBeNull();
+    await up({ x: 500, y: 200 });
+    expect(item('left')).toMatchObject({ content: null, x: 200, cell: 'left' });
+    expect(item('right')).toMatchObject({ content, x: 500, cell: 'right' });
+    expect(store.selection).toEqual(['right']);
+    expect(store.undoLabel).toBe('Swap photos');
+    undo();
+    expect(item('left')).toMatchObject({ content });
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('a release beside the cells, or Escape, changes nothing', async () => {
+    const { store, drag, up, press } = setup(cells());
+    const before = store.doc;
+    await drag({ x: 200, y: 200 }, { x: 800, y: 800 });
+    await up({ x: 800, y: 800 });
+    await drag({ x: 200, y: 200 }, { x: 500, y: 200 });
+    await press('Escape');
+    await up({ x: 500, y: 200 });
+    expect(store.doc).toBe(before);
+    expect(store.live).toBeNull();
+  });
+
+  test('works with all cells selected, as they are after adding photos', async () => {
+    const { drag, up, item, select } = setup(cells());
+    select('left', 'right');
+    await drag({ x: 200, y: 200 }, { x: 500, y: 200 });
+    await up({ x: 500, y: 200 });
+    expect(item('right')).toMatchObject({ content });
+  });
+
+  test('gives way to a selected item that can move', async () => {
+    const { drag, up, item, select } = setup([...cells(), box('free', 700, 700)]);
+    select('left', 'free');
+    await drag({ x: 200, y: 200 }, { x: 500, y: 200 });
+    await up({ x: 500, y: 200 });
+    expect(item('free').x).toBe(1000);
+    expect(item('left')).toMatchObject({ content });
+  });
+
+  test('a drag that starts on an empty cell only shakes its lock', async () => {
+    const empty = setup(cells());
+    await empty.drag({ x: 500, y: 200 }, { x: 200, y: 200 });
+    expect(empty.shaking()).toBe('right');
   });
 });

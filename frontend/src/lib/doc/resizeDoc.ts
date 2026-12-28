@@ -1,6 +1,7 @@
 // The edits of the design itself: its size, shape, background and DPI. They change every item alike,
 // also the locked ones: it is the design that changes, not the item.
 
+import { applyCollage } from './collage.ts';
 import { toPx } from './geometry.ts';
 import { round, same } from './ops.ts';
 import {
@@ -85,7 +86,8 @@ export function resizeDoc(doc: DesignDoc, size: DesignSize, mode: ResizeMode): D
       gap: round(doc.collage.gap * factor),
       padding: round(doc.collage.padding * factor)
     };
-  return { ...doc, width, height, items, collage: collage || doc.collage };
+  // The cells follow the new size.
+  return applyCollage({ ...doc, width, height, items, collage: collage || doc.collage });
 }
 
 /**

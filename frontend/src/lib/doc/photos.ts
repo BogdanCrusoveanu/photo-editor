@@ -1,6 +1,7 @@
 // The edits that put photos into a design and fit them into their frames. `updateItems` checks the
 // locks.
 
+import { cellItems } from './collage.ts';
 import { createPhoto } from './create.ts';
 import {
   MAX_PHOTO_ZOOM,
@@ -11,7 +12,7 @@ import {
   type PlacementChange,
   type Point
 } from './geometry.ts';
-import { addItems, canTransform, round, updateItems, type ItemPatch } from './ops.ts';
+import { addItems, canEdit, canTransform, round, updateItems, type ItemPatch } from './ops.ts';
 import type { ShapeChoice } from './presets.ts';
 import { pointInShape } from './shapes.ts';
 import type { DesignDoc, PhotoItem } from './types.ts';
@@ -61,7 +62,11 @@ export function onDesign({ width, height, shape }: DesignDoc, { x, y }: Point): 
   return middle;
 }
 
-/** Adds the photos on top of each other. The ids are those of their items, in the same order. */
+/**
+ * Puts the photos into the design: the first into the empty frame that it was dropped on, then into
+ * the empty cells of a collage, and the rest on top of each other. The ids are those of their items,
+ * in the same order.
+ */
 export function addPhotos(
   doc: DesignDoc,
   photos: readonly NewPhoto[],
@@ -73,7 +78,7 @@ export function addPhotos(
     createPhoto({ name, content: { ...start, assetId }, ...place });
 
   let next = doc;
-  let loose = others;
+  let loose: readonly NewPhoto[] = photos;
   const ids: string[] = [];
   const isEmpty = doc.items.some(
     (item) => item.id === frame && item.kind === 'photo' && item.content === null
@@ -81,12 +86,23 @@ export function addPhotos(
   if (frame !== null && isEmpty) next = replacePhoto(doc, frame, first.assetId);
   if (frame !== null && next !== doc) {
     ids.push(frame);
-  } else if (fills) {
+    loose = others;
+  }
+
+  const empty = cellItems(next).filter((item) => !item.content && item.visible && canEdit(item));
+  for (const cell of empty) {
+    const [photo, ...rest] = loose;
+    if (!photo) break;
+    next = replacePhoto(next, cell.id, photo.assetId);
+    ids.push(cell.id);
+    loose = rest;
+  }
+
+  if (ids.length === 0 && fills) {
     const item = create(first, wholeDesign(doc));
     next = addItems(doc, [item], 0);
     ids.push(item.id);
-  } else {
-    loose = [first, ...others];
+    loose = others;
   }
 
   const items = loose.map((photo, i) => {

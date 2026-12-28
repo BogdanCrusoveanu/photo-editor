@@ -109,7 +109,16 @@ export function updateItems(
       const fitted = fitValue(key, value);
       if (fitted !== undefined) allowed.push([key, fitted]);
     }
-    return withValues(item, Object.fromEntries(allowed));
+    const next = withValues(item, Object.fromEntries(allowed));
+    // A cell that is moved, sized or turned by hand leaves the collage.
+    const left =
+      next !== item &&
+      next.kind === 'photo' &&
+      next.cell !== null &&
+      allowed.some(
+        ([key, value]) => TRANSFORM.has(key) && (item as unknown as ItemPatch)[key as 'x'] !== value
+      );
+    return left ? { ...next, cell: null } : next;
   });
 }
 

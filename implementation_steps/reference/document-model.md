@@ -77,7 +77,7 @@ A circle is `ellipse` with `w === h`, a square is `rect` with `w === h`. Both us
 
 - Documents are immutable. An edit returns a new document and reuses every item it did not touch.
 - Edits are pure functions in `lib/doc/ops.ts`, in `photos.ts` for where photos go, and in
-  `resizeDoc.ts` for the design itself, `shapeItems.ts` for shape items: `(doc, ...args) => doc`. If nothing changed, return the same object.
+  `resizeDoc.ts` for the design itself, `shapeItems.ts` for shape items, `collage.ts` for collages: `(doc, ...args) => doc`. If nothing changed, return the same object.
 - `flipX` and `flipY` mirror the whole item: its shape, fill and photo.
 - Ids come from `crypto.randomUUID()`.
 - Edits round `x`, `y`, `w`, `h` and `rotation` to 0.01.
@@ -115,6 +115,13 @@ Frame 200 × 200, image 400 × 200:
 | cover | 1 | 1 | 0 | 400 | 200 | 0 | 0 |
 | cover | 2 | 0 | -1 | 800 | 400 | -300 | -200 |
 | contain | 1 | 0 | 0 | 200 | 100 | 0 | 50 |
+
+## Collage
+
+A cell is a photo item with `cell` set, locked in place. The layouts are data in `collage.ts`, in shares of the design.
+`applyCollage` computes the frames from the layout, `gap` and `padding`, both in design pixels, also for locked cells.
+A gap or padding that would make a cell smaller than 4 px counts as the largest one that does not; the document keeps
+the chosen number. `updateItems` sets `cell` to null when it changes a cell's geometry, so that it becomes a free item.
 
 ## Lock rules
 

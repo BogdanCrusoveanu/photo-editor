@@ -2,6 +2,7 @@
 // The document changes once, when a drag ends. Until then only the nodes move, so Escape can put
 // everything back.
 
+import { swapCells } from '#lib/doc/collage.ts';
 import {
   normalizeAngle,
   rotatedBounds,
@@ -11,7 +12,7 @@ import {
   type Point,
   type RotatedBox
 } from '#lib/doc/geometry.ts';
-import { canTransform, duplicateItems, moveItems, updateItems } from '#lib/doc/ops.ts';
+import { canEdit, canTransform, duplicateItems, moveItems, updateItems } from '#lib/doc/ops.ts';
 import { itemsAt, itemsTouching } from '#lib/doc/pick.ts';
 import {
   SNAP_DISTANCE,
@@ -50,6 +51,7 @@ import { snapTurn, type Keys, type Pinch } from './gestures.ts';
 
 /** How far the pointer goes, in CSS pixels, before a press becomes a drag. */
 const DRAG_DISTANCE = 3;
+const GHOST_OPACITY = 0.6;
 
 type Press = Keys & {
   kind: 'press';
@@ -75,6 +77,16 @@ type Gesture =
       targets: SnapTargets;
     }
   | { kind: 'marquee'; from: Point; base: readonly string[] }
+  | {
+      /** A photo on its way from one collage cell to another. */
+      kind: 'swap';
+      from: Point;
+      source: Item;
+      /** A faded copy of the cell, which follows the pointer. */
+      ghost: Shape;
+      /** The cell under the pointer. */
+      target: string | null;
+    }
   | {
       kind: 'pinch';
       nodes: Shape[];
@@ -226,6 +238,8 @@ export class SelectTool {
       this.restore(gesture.nodes, gesture.ghosts);
     } else if (gesture.kind === 'pinch') {
       this.restore(gesture.nodes);
+    } else if (gesture.kind === 'swap') {
+      this.restore([], [gesture.ghost]);
     } else if (this.store.doc === this.startDoc) {
       // Otherwise an undo has set the selection, and that one stays.
       this.store.selection = gesture.kind === 'press' ? gesture.before : gesture.base;
@@ -234,6 +248,7 @@ export class SelectTool {
   }
 
   destroy() {
+    if (this.gesture?.kind === 'swap') this.gesture.ghost.destroy();
     this.listeners.abort();
     this.gesture = null;
     this.store.live = null;
@@ -397,6 +412,7 @@ export class SelectTool {
     }
     if (this.gesture?.kind === 'move') this.moveNodes(this.gesture, oneAxis, free);
     else if (this.gesture?.kind === 'marquee') this.sweep(this.gesture);
+    else if (this.gesture?.kind === 'swap') this.carry(this.gesture);
   }
 
   /** The button or the finger goes up again: a click, or the end of a drag. */
@@ -406,6 +422,7 @@ export class SelectTool {
     this.gesture = null;
     if (gesture.kind === 'press') this.click(gesture);
     else if (gesture.kind === 'move') this.drop(gesture);
+    else if (gesture.kind === 'swap') this.swap(gesture);
     this.finish();
   }
 
@@ -502,8 +519,12 @@ export class SelectTool {
     }
     // Others that are selected with it can still move.
     const grabbed = hits.find((item) => store.selection.includes(item.id));
-    if (grabbed && !canTransform(grabbed)) this.shakeLock(grabbed.id);
     const nodes = this.handledNodes();
+    // The photo of a cell that is locked in place goes to another cell instead, unless something
+    // else that is selected can move.
+    const swaps = !shift && !alt && nodes.length === 0 && grabbed === hits[0];
+    if (swaps && grabbed && this.startSwap(from, grabbed)) return;
+    if (grabbed && !canTransform(grabbed)) this.shakeLock(grabbed.id);
     if (nodes.length === 0) {
       this.gesture = null;
       return;
@@ -529,6 +550,37 @@ export class SelectTool {
       // The originals of a copy stay, so they count too.
       targets: this.targetsBeside(alt ? [] : nodes)
     };
+  }
+
+  private startSwap(from: Point, source: Item): boolean {
+    if (source.kind !== 'photo' || source.cell === null || !source.content) return false;
+    if (source.lock !== 'position') return false;
+    const ghost = createItemNode(source, this.images);
+    ghost.opacity(source.opacity * GHOST_OPACITY);
+    this.group.add(ghost);
+    this.gesture = { kind: 'swap', from, source, ghost, target: null };
+    return true;
+  }
+
+  private carry(gesture: Extract<Gesture, { kind: 'swap' }>) {
+    const from = this.toDesign(gesture.from);
+    const to = this.toDesign(this.pointer);
+    const { source, ghost } = gesture;
+    ghost.position({ x: source.x + to.x - from.x, y: source.y + to.y - from.y });
+    const under = itemsAt(this.store.doc, to).find(
+      (item) => item.kind === 'photo' && item.cell !== null && canEdit(item)
+    );
+    gesture.target = under && under.id !== source.id ? under.id : null;
+    this.report('move', [ghost]);
+    this.stage.batchDraw();
+  }
+
+  private swap({ source, ghost, target }: Extract<Gesture, { kind: 'swap' }>) {
+    const { store } = this;
+    this.restore([], [ghost]);
+    if (target === null) return;
+    store.commit('Swap photos', (doc) => swapCells(doc, source.id, target));
+    store.selection = [target];
   }
 
   /** Says without words that an item is locked. */
@@ -815,7 +867,9 @@ export class SelectTool {
   private marks(): Marks | null {
     const { store, gesture, shake } = this;
     if (store.adjusting !== null) return null;
-    const hovered = store.hovered === null ? undefined : this.nodes.get(store.hovered);
+    // During a swap, the cell that would take the photo.
+    const pointed = gesture?.kind === 'swap' ? gesture.target : store.hovered;
+    const hovered = pointed === null ? undefined : this.nodes.get(pointed);
     const selected = this.isOn ? this.selectedNodes() : [];
     const nodes = selected.filter((node) => itemOf(node).visible);
     const outlineAll = nodes.length > 1 || gesture?.kind === 'move' || gesture?.kind === 'pinch';

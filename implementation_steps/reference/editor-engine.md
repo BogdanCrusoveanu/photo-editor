@@ -96,7 +96,8 @@ off for good, and Mod while it is held. Nudges, typed numbers and pinches do not
 - `tools/shape.ts` draws with the shape tool, as one open change. A finger reaches it like `SelectTool`.
 - `ItemMenu.svelte` is the menu for a right-click and a long press. New item commands get an entry there. It has other
   entries where nothing can be selected (`MenuTarget` is `canvas`), and does not open without any.
-- A drag that begins on a locked item shakes the lock in its corner once (`SelectTool.shaking`).
+- A drag that begins on a locked item shakes the lock in its corner once (`SelectTool.shaking`). On a filled collage cell
+  that is locked in place it takes a faded copy to another cell instead, and the two swap photos.
 
 ## Adjusting a photo in its frame
 

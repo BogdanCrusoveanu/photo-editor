@@ -28,6 +28,7 @@
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
+  import CollagePanel from './panels/CollagePanel.svelte';
   import LayersPanel from './panels/LayersPanel.svelte';
   import PhotosPanel from './panels/PhotosPanel.svelte';
   import PropertiesPanel from './panels/PropertiesPanel.svelte';
@@ -261,6 +262,8 @@
     <PropertiesPanel {shell} />
   {:else if panel === 'photos'}
     <PhotosPanel {library} {photos} {autosave} {shell} />
+  {:else if panel === 'collage'}
+    <CollagePanel {shell} />
   {:else if panel === 'shapes'}
     <!-- The sheet of a narrow screen would cover the design. -->
     <ShapesPanel {shell} onchosen={() => (panels.sheet = null)} />

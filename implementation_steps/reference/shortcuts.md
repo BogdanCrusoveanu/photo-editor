@@ -77,6 +77,7 @@ A finger drags a row by its grip only, and scrolls the list elsewhere.
 | Click / Shift+click | Select / add or remove from the selection |
 | Drag on an empty area | Select with a rectangle |
 | Drag an item | Move. Shift keeps one axis, Alt drags a copy, Mod turns snapping off |
+| Drag a photo of a collage cell to another cell | Swap the two photos. Also with a finger |
 | Drag a corner | Resize with ratio. Shift frees the ratio, Alt resizes from the centre |
 | Drag a side | Resize one side |
 | Drag the round handle | Rotate. Shift snaps to 15° |
