@@ -19,6 +19,7 @@ import {
   type Keys
 } from '../tools/gestures.ts';
 import { SelectTool, type MenuTarget } from '../tools/select.ts';
+import { ShapeTool } from '../tools/shape.ts';
 import { paintFill } from './drawItem.ts';
 import { ImageCache, type LocalImages } from './imageCache.ts';
 import { syncItems, type ItemNodes } from './items.ts';
@@ -87,6 +88,7 @@ export class StageController {
   private readonly images: ImageCache;
   private readonly select: SelectTool;
   private readonly adjust: AdjustPhoto;
+  private readonly shapes: ShapeTool;
   private readonly touch: TouchGestures;
   private readonly store: EditorStore;
   private readonly onview: StageOptions['onview'];
@@ -102,6 +104,8 @@ export class StageController {
   private held: View | null = null;
   /** Whether the fingers on the canvas are for the photo that is adjusted. */
   private adjusts = false;
+  /** Whether one finger draws a shape. */
+  private draws = false;
   /** The mouse or pen that moves the view, and where it was last. */
   private mover: { id: number; x: number; y: number } | null = null;
 
@@ -147,6 +151,7 @@ export class StageController {
     };
     this.select = new SelectTool(tools);
     this.adjust = new AdjustPhoto(tools);
+    this.shapes = new ShapeTool(tools);
     this.touch = new TouchGestures(
       container,
       (gesture, keys) => this.touched(gesture, keys),
@@ -250,6 +255,7 @@ export class StageController {
     this.listeners.abort();
     this.select.destroy();
     this.adjust.destroy();
+    this.shapes.destroy();
     this.stopWatchingRatio();
     this.images.destroy();
     this.stage.destroy();
@@ -320,9 +326,9 @@ export class StageController {
 
   /** Fingers on the canvas, see `shortcuts.md § Touch`. */
   private touched(gesture: Gesture, keys: Keys) {
-    const { select, adjust, store } = this;
+    const { select, adjust, shapes, store } = this;
     // A palm on the screen changes nothing while a pen or a mouse drags something.
-    if (select.isPointing || adjust.isPointing || this.mover) {
+    if (select.isPointing || adjust.isPointing || shapes.isPointing || this.mover) {
       this.held = null;
       return;
     }
@@ -333,6 +339,8 @@ export class StageController {
       this.touchedPhoto(gesture);
       return;
     }
+    if (!goesOn) this.draws = store.tool === 'shape';
+    if (this.draws && this.touchedShape(gesture, keys)) return;
     switch (gesture.kind) {
       case 'tap':
       case 'doubleTap':
@@ -373,6 +381,28 @@ export class StageController {
       case 'cancel':
         select.cancel();
         this.held = null;
+    }
+  }
+
+  /** One finger with the shape tool. False for what more fingers do, which is as with any tool. */
+  private touchedShape(gesture: Gesture, keys: Keys): boolean {
+    const { shapes } = this;
+    switch (gesture.kind) {
+      case 'tap':
+      case 'doubleTap':
+        shapes.press(gesture.at);
+        shapes.release();
+        return true;
+      case 'pan':
+        if (gesture.phase === 'start') shapes.press(gesture.from);
+        shapes.drag(gesture.to, keys.shift);
+        if (gesture.phase === 'end') shapes.release();
+        return true;
+      case 'cancel':
+        shapes.cancel();
+        return true;
+      default:
+        return false;
     }
   }
 

@@ -24,6 +24,7 @@ import {
   setLock,
   toggleLock
 } from '#lib/doc/ops.ts';
+import { useAsFrame } from '#lib/doc/shapeItems.ts';
 import type { DesignDoc, Lock, PhotoItem } from '#lib/doc/types.ts';
 import type { MenuChoices } from '#lib/ui/MenuItems.svelte';
 import { duplicateSelection } from './clipboard.ts';
@@ -295,10 +296,11 @@ export const commands = {
   selectNone: {
     id: 'selectNone',
     label: 'Select nothing',
-    isEnabled: (store) => store.selection.length > 0,
+    isEnabled: (store) => store.selection.length > 0 || store.tool === 'shape',
     run: (store) => {
       // Escape gives up what is open first.
       if (store.adjusting !== null) store.cancel();
+      else if (store.tool === 'shape') store.tool = 'select';
       else store.selection = [];
     }
   },
@@ -333,6 +335,18 @@ export const commands = {
         return added.doc;
       });
       store.selection = [id];
+    }
+  },
+  useAsFrame: {
+    id: 'useAsFrame',
+    label: 'Use as photo frame',
+    isEnabled: (store) => {
+      const [id] = store.selection;
+      return store.selection.length === 1 && useAsFrame(store.doc, id!) !== store.doc;
+    },
+    run: (store) => {
+      const [id] = store.selection;
+      store.commit('Use as photo frame', (doc) => useAsFrame(doc, id!));
     }
   },
   // Also the way out: Enter goes in and, when all is well, out again.
@@ -412,6 +426,14 @@ export const commands = {
   ),
   selectTool: chooseTool('selectTool', 'Select tool', 'select'),
   handTool: chooseTool('handTool', 'Hand tool', 'hand'),
+  shapeTool: {
+    ...chooseTool('shapeTool', 'Shape tool', 'shape'),
+    run: (store) => {
+      // A photo that is being adjusted would be left without its gestures.
+      if (store.adjusting !== null) store.finish();
+      store.tool = 'shape';
+    }
+  },
   // Zooming is always on, also at the limits: the browser would zoom the page instead.
   zoomIn: {
     id: 'zoomIn',

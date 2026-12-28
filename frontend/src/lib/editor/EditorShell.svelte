@@ -31,6 +31,7 @@
   import LayersPanel from './panels/LayersPanel.svelte';
   import PhotosPanel from './panels/PhotosPanel.svelte';
   import PropertiesPanel from './panels/PropertiesPanel.svelte';
+  import ShapesPanel from './panels/ShapesPanel.svelte';
   import { isDialogOpen, Keyboard } from './shortcuts.ts';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import { EditorStore, setEditor } from './store.svelte.ts';
@@ -260,6 +261,9 @@
     <PropertiesPanel {shell} />
   {:else if panel === 'photos'}
     <PhotosPanel {library} {photos} {autosave} {shell} />
+  {:else if panel === 'shapes'}
+    <!-- The sheet of a narrow screen would cover the design. -->
+    <ShapesPanel {shell} onchosen={() => (panels.sheet = null)} />
   {:else if panel === 'layers'}
     <LayersPanel onbackground={showDesign} />
   {:else}

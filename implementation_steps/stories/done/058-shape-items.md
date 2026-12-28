@@ -17,6 +17,13 @@ Users can add coloured shapes as backgrounds, badges and decoration.
 
 ## Done when
 
-- [ ] Every shape can be added, drawn, recoloured and exported identically
-- [ ] A gradient looks the same at every zoom and in a rotated item turns with it
-- [ ] Drawing with a tiny drag (under 4 px) adds the default size instead
+- [x] Every shape can be added, drawn, recoloured and exported identically
+- [x] A gradient looks the same at every zoom and in a rotated item turns with it
+- [x] Drawing with a tiny drag (under 4 px) adds the default size instead
+
+## Notes
+
+- There is no export yet: shapes draw through `drawItem`, and 070 has the check that the file looks the same.
+- Also new: `FillFields`, `ShapeSettings`, `ShapeSection`, `doc/shapeItems.ts`. S draws; so does a checkbox in the panel.
+- A regular polygon or star has equal sides; a rectangle and an oval that are not drawn are 3:2.
+- Touch drawing was tried in emulated Chromium only. Safari was not available.

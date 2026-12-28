@@ -151,18 +151,28 @@ function tracePoints(ctx: PathContext, points: readonly Point[]): void {
   ctx.closePath();
 }
 
-/** Corners on a unit circle, starting at the top, their bounding box stretched to w × h. */
-function cornersOf(
-  shape: Extract<ShapeSpec, { kind: 'polygon' | 'star' }>,
-  w: number,
-  h: number
-): Point[] {
+type Cornered = Extract<ShapeSpec, { kind: 'polygon' | 'star' }>;
+
+/** Width per height of the shape before it is stretched to a box. */
+export function naturalRatio(shape: ShapeSpec): number {
+  if (shape.kind !== 'polygon' && shape.kind !== 'star') return 1;
+  const { w, h } = boundsOf(unitCorners(shape));
+  return w / h;
+}
+
+/** Corners on a unit circle, starting at the top. */
+function unitCorners(shape: Cornered): Point[] {
   const count = shape.kind === 'star' ? shape.points * 2 : shape.sides;
-  const unit = Array.from({ length: count }, (_, i) => {
+  return Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
     const radius = shape.kind === 'star' && i % 2 === 1 ? shape.inner : 1;
     return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
   });
+}
+
+/** The corners with their bounding box stretched to w × h. */
+function cornersOf(shape: Cornered, w: number, h: number): Point[] {
+  const unit = unitCorners(shape);
   const box = boundsOf(unit);
   return unit.map((p) => ({ x: ((p.x - box.x) / box.w) * w, y: ((p.y - box.y) / box.h) * h }));
 }

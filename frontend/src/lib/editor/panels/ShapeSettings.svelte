@@ -1,0 +1,107 @@
+<script lang="ts">
+  // The shape of one photo frame or shape item: which one it is, and its numbers.
+
+  import { canEdit, canTransform, updateItems } from '#lib/doc/ops.ts';
+  import { chooseShape } from '#lib/doc/photos.ts';
+  import { shapeNames, type ShapeChoice, type ShapeId } from '#lib/doc/presets.ts';
+  import type { PhotoItem, ShapeItem, ShapeSpec } from '#lib/doc/types.ts';
+  import Slider from '#lib/ui/Slider.svelte';
+  import { sliding } from '../sliding.ts';
+  import { getEditor } from '../store.svelte.ts';
+  import ShapePicker from './ShapePicker.svelte';
+
+  let { item }: { item: PhotoItem | ShapeItem } = $props();
+
+  const store = getEditor();
+
+  const editable = $derived(canEdit(item));
+  const shape = $derived(item.shape);
+
+  /** What was chosen last. A square can be meant as a rectangle, which the design cannot say. */
+  let chosen = $state.raw<{ id: string; name: ShapeId } | null>(null);
+  const name = $derived.by(() => {
+    const names = shapeNames(item);
+    return names.find((name) => chosen?.id === item.id && name === chosen.name) ?? names[0];
+  });
+
+  /** One side length would change the size, which can be locked. */
+  const fits = ({ oneSide }: ShapeChoice) => !oneSide || item.w === item.h || canTransform(item);
+
+  function choose(choice: ShapeChoice) {
+    chosen = { id: item.id, name: choice.id };
+    store.change('Change shape', (doc) => chooseShape(doc, item.id, choice));
+  }
+
+  /** A slider for one number of the shape. */
+  function shaping(label: string, change: (shape: ShapeSpec, value: number) => ShapeSpec) {
+    return sliding(store, label, (doc, value) =>
+      updateItems(doc, [item.id], (item) =>
+        item.kind === 'text' ? {} : { shape: change(item.shape, value) }
+      )
+    );
+  }
+  const radius = shaping('Change corner radius', (shape, percent) =>
+    shape.kind === 'rect' ? { ...shape, radius: percent / 100 } : shape
+  );
+  const sides = shaping('Change sides', (shape, sides) =>
+    shape.kind === 'polygon' ? { ...shape, sides } : shape
+  );
+  const points = shaping('Change points', (shape, points) =>
+    shape.kind === 'star' ? { ...shape, points } : shape
+  );
+  const inner = shaping('Change inner size', (shape, percent) =>
+    shape.kind === 'star' ? { ...shape, inner: percent / 100 } : shape
+  );
+
+  const percent = (value: number) => `${value}%`;
+</script>
+
+<div role="group" aria-label="Shape">
+  <h3 class="ui-label mb-1">Shape</h3>
+  <ShapePicker value={name} disabled={(choice) => !editable || !fits(choice)} onchoose={choose} />
+
+  <div class="mt-2 flex flex-col gap-2">
+    <!-- New ones for another item, so that no slide goes on in it. -->
+    {#key item.id}
+      {#if shape.kind === 'rect'}
+        <Slider
+          label="Corner radius"
+          value={Math.round(shape.radius * 100)}
+          defaultValue={0}
+          format={percent}
+          disabled={!editable}
+          {...radius}
+        />
+      {:else if shape.kind === 'polygon'}
+        <Slider
+          label="Sides"
+          value={shape.sides}
+          min={3}
+          max={12}
+          disabled={!editable}
+          {...sides}
+        />
+      {:else if shape.kind === 'star'}
+        <Slider
+          label="Points"
+          value={shape.points}
+          min={3}
+          max={12}
+          defaultValue={5}
+          disabled={!editable}
+          {...points}
+        />
+        <Slider
+          label="Inner size"
+          value={Math.round(shape.inner * 100)}
+          min={10}
+          max={90}
+          defaultValue={40}
+          format={percent}
+          disabled={!editable}
+          {...inner}
+        />
+      {/if}
+    {/key}
+  </div>
+</div>

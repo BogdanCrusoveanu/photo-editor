@@ -8,12 +8,21 @@
     value: T;
     items: { value: T; label: string; disabled?: boolean }[];
     disabled?: boolean;
+    /** Shown while the value is none of the items. */
+    placeholder?: string;
     onchange?: (value: T) => void;
   };
 
-  let { label, value = $bindable(), items, disabled = false, onchange }: Props = $props();
+  let {
+    label,
+    value = $bindable(),
+    items,
+    disabled = false,
+    placeholder = '',
+    onchange
+  }: Props = $props();
 
-  const selected = $derived(items.find((item) => item.value === value)?.label ?? '');
+  const selected = $derived(items.find((item) => item.value === value)?.label ?? placeholder);
 </script>
 
 <div class="flex flex-col items-start gap-1">

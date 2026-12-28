@@ -7,7 +7,6 @@
   import { MAX_SIDE, MIN_SIDE, PRESETS, shapeChoice } from '#lib/doc/presets.ts';
   import {
     applyPreset,
-    backgroundAs,
     designShapeName,
     presetSize,
     setBackground,
@@ -18,16 +17,14 @@
     type DesignSize,
     type ResizeMode
   } from '#lib/doc/resizeDoc.ts';
-  import type { Fill } from '#lib/doc/types.ts';
   import Button from '#lib/ui/Button.svelte';
-  import ColorField from '#lib/ui/ColorField.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { fitNumber } from '#lib/ui/number.ts';
   import NumberField from '#lib/ui/NumberField.svelte';
   import Select from '#lib/ui/Select.svelte';
-  import Slider from '#lib/ui/Slider.svelte';
   import { sliding } from '../sliding.ts';
   import { getEditor } from '../store.svelte.ts';
+  import FillFields from './FillFields.svelte';
   import { parseLength } from './properties.ts';
   import { settings, STEPS, UNITS } from './settings.svelte.ts';
   import ShapePicker from './ShapePicker.svelte';
@@ -53,28 +50,9 @@
   const height = sideEvents('height');
   const dpi = sliding(store, 'Change DPI', setDpi);
 
-  /** One colour or number of the background, while it is picked. */
-  const filling = <T,>(change: (fill: Fill, value: T) => Fill) =>
-    sliding<T>(store, 'Change background', (from, value) =>
-      setBackground(from, change(from.background, value))
-    );
-  const color = filling((fill, color: string) =>
-    fill.kind === 'solid' ? { ...fill, color } : fill
-  );
-  const from = filling((fill, from: string) => (fill.kind === 'linear' ? { ...fill, from } : fill));
-  const to = filling((fill, to: string) => (fill.kind === 'linear' ? { ...fill, to } : fill));
-  const angle = filling((fill, angle: number) =>
-    fill.kind === 'linear' ? { ...fill, angle } : fill
-  );
-
   const modes: { value: ResizeMode; label: string }[] = [
     { value: 'keep', label: 'Keep items as they are' },
     { value: 'scale', label: 'Scale items with the design' }
-  ];
-  const fills: { value: Fill['kind']; label: string }[] = [
-    { value: 'none', label: 'Transparent' },
-    { value: 'solid', label: 'Colour' },
-    { value: 'linear', label: 'Gradient' }
   ];
 </script>
 
@@ -178,33 +156,9 @@
     </div>
   </div>
 
-  <div role="group" aria-label="Background" class="flex flex-col items-start gap-2">
-    <Select
-      label="Background"
-      items={fills}
-      bind:value={
-        () => background.kind,
-        (kind) =>
-          store.commit('Change background', (doc) =>
-            setBackground(doc, backgroundAs(doc.background, kind))
-          )
-      }
-    />
-    {#if background.kind === 'solid'}
-      <ColorField label="Background colour" value={background.color} {...color} />
-    {:else if background.kind === 'linear'}
-      <ColorField label="From" value={background.from} {...from} />
-      <ColorField label="To" value={background.to} {...to} />
-      <div class="w-full">
-        <Slider
-          label="Angle"
-          value={background.angle}
-          max={359}
-          defaultValue={180}
-          format={(degrees) => `${degrees}°`}
-          {...angle}
-        />
-      </div>
-    {/if}
-  </div>
+  <FillFields
+    label="Background"
+    fill={background}
+    apply={(doc, change) => setBackground(doc, change(doc.background))}
+  />
 </div>

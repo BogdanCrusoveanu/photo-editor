@@ -51,7 +51,7 @@ function sizeOn(doc: DesignDoc, { width, height }: NewPhoto) {
 }
 
 /** The point, or if nothing would show there, the first one on the way to the middle that does. */
-function onDesign({ width, height, shape }: DesignDoc, { x, y }: Point): Point {
+export function onDesign({ width, height, shape }: DesignDoc, { x, y }: Point): Point {
   const middle = { x: round(width / 2), y: round(height / 2) };
   for (let way = 0; way < 1; way += 0.05) {
     const px = x + (middle.x - x) * way;
@@ -127,11 +127,13 @@ export function replacePhoto(doc: DesignDoc, id: string, assetId: string): Desig
 }
 
 /**
- * Gives a frame another shape. The photo keeps its zoom and pan. A shape with one side length makes
- * the frame as wide as it is high, so a frame that is locked in place may not be able to have it.
+ * Gives a frame or a shape item another shape. A photo keeps its zoom and pan. A shape with one side
+ * length makes the item as wide as it is high, so one that is locked in place may not be able to
+ * have it.
  */
 export function chooseShape(doc: DesignDoc, id: string, { shape, oneSide }: ShapeChoice) {
-  return updateFrame(doc, id, (item) => {
+  return updateItems(doc, [id], (item) => {
+    if (item.kind === 'text') return {};
     if (!oneSide || item.w === item.h) return { shape };
     const side = Math.min(item.w, item.h);
     return canTransform(item) ? { shape, w: side, h: side } : {};

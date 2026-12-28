@@ -90,6 +90,7 @@
   class={[
     'relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg',
     store.tool === 'hand' && 'cursor-grab active:cursor-grabbing',
+    store.tool === 'shape' && 'cursor-crosshair',
     store.tool === 'select' && store.adjusting !== null && 'cursor-move'
   ]}
 >

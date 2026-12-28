@@ -44,6 +44,7 @@
     ...(selectedPhoto(store)
       ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
       : []),
+    ...(commands.useAsFrame.isEnabled(store) ? [entry('useAsFrame'), 'separator' as const] : []),
     entry('cut'),
     entry('copy'),
     entry('duplicate'),

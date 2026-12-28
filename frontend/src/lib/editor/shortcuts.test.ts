@@ -208,7 +208,12 @@ describe('showing the keys', () => {
     expect(labels('backspace', 'mac')).toEqual(['Delete']);
     expect(labels('shift arrow', 'mac')).toEqual(['Move by 10 px']);
     expect(labels('cmd')).toEqual([]);
-    expect(labels('tools')).toEqual(['Select tool', 'Hand tool', 'Hold for the hand tool']);
+    expect(labels('tools')).toEqual([
+      'Select tool',
+      'Hand tool',
+      'Hold for the hand tool',
+      'Shape tool'
+    ]);
     expect(searchShortcuts('nothing like this')).toEqual([]);
   });
 });

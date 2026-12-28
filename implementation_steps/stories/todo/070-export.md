@@ -27,3 +27,4 @@ Users download exactly what they see, in the size they need. A circle design bec
 - [ ] Test: exported pixels match the requested size at 1×, 2× and 750 px width, for odd sizes too
 - [ ] The DPI chunk is valid (read back in a test), and image viewers open the file
 - [ ] Handles, guides, checkerboard and hidden items are never in the file
+- [ ] Every shape item exports as it shows: fill, gradient, stroke, rotated and flipped (from 058)

@@ -2,6 +2,7 @@
 
 import { createContext } from 'svelte';
 import type { Point, RotatedBox } from '#lib/doc/geometry.ts';
+import type { ShapeId } from '#lib/doc/presets.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
 import { History, type HistoryOptions, type Snapshot } from './history.ts';
 
@@ -25,6 +26,8 @@ export class EditorStore {
   doc = $state.raw() as DesignDoc;
   selection = $state.raw<readonly string[]>([]);
   tool = $state<Tool>('select');
+  /** What the shape tool draws. */
+  shapeChoice = $state<ShapeId>('rectangle');
   mode = $state.raw<Mode>({ kind: 'normal' });
   /** Not part of undo. */
   view = $state.raw({ zoom: 1, x: 0, y: 0 });

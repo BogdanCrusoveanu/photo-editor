@@ -59,7 +59,8 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
     shortcuts: [
       { command: 'selectTool', keys: ['V'] },
       { command: 'handTool', keys: ['H'] },
-      { command: 'handTool', keys: ['Space'], hold: true }
+      { command: 'handTool', keys: ['Space'], hold: true },
+      { command: 'shapeTool', keys: ['S'] }
     ]
   },
   {
