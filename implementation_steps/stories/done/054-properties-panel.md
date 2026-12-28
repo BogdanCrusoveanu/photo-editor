@@ -22,7 +22,7 @@ Every selected item can be set to an exact size, position and look.
 
 ## Done when
 
-- [ ] W 500 with the ratio locked changes H correctly and keeps the top-left corner in place at rotation 0
-- [ ] `5 cm` at 300 DPI becomes 590.55 px, and switching units never changes the document
-- [ ] Mixed values, limits (at least 4 px) and typed sums work
-- [ ] One slider drag is one undo entry
+- [x] W 500 with the ratio locked changes H correctly and keeps the top-left corner in place at rotation 0
+- [x] `5 cm` at 300 DPI becomes 590.55 px, and switching units never changes the document
+- [x] Mixed values, limits (at least 4 px) and typed sums work
+- [x] One slider drag is one undo entry

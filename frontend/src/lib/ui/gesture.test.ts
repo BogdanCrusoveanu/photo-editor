@@ -41,3 +41,10 @@ test('nothing is reported without a change', () => {
   gesture.cancel();
   expect(log).toEqual([]);
 });
+
+test('a value that stands for several can be chosen', () => {
+  const { gesture, log } = setup();
+  gesture.preview(1, true);
+  gesture.commit();
+  expect(log).toEqual(['preview 1', 'commit 1']);
+});

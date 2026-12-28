@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { createGesture, type ChangeEvents } from './gesture.ts';
   import { fitNumber, parseNumber } from './number.ts';
 
@@ -13,6 +14,12 @@
     disabled?: boolean;
     /** Shown under the field, and read with it. */
     error?: string;
+    /** Several things have different values. The field says so until a number is typed. */
+    mixed?: boolean;
+    /** How the value is shown and read out, instead of with `unit`. */
+    format?: (value: number) => string;
+    /** Reads typed text, instead of as a number with `unit`. Returns null for what it cannot read. */
+    parse?: (text: string) => number | null;
   };
 
   let {
@@ -25,6 +32,9 @@
     precision = 2,
     disabled = false,
     error = '',
+    mixed = false,
+    format = (n: number) => `${fitNumber(n, { precision })}${unit && ` ${unit}`}`,
+    parse = (text: string) => parseNumber(text, unit),
     onpreview,
     oncommit,
     oncancel
@@ -43,18 +53,21 @@
   );
 
   const fit = (n: number) => fitNumber(n, { min, max, precision });
-  const format = (n: number) => `${fitNumber(n, { precision })}${unit && ` ${unit}`}`;
+  const shown = $derived(mixed ? 'Mixed' : format(value));
+  // Not every browser reports a blur when the focused element goes away.
+  // What was only typed is dropped: it was never shown, and may be meant for something that is gone.
+  onDestroy(() => gesture.commit());
 
   function type(text: string) {
     draft = text;
-    const n = parseNumber(text, unit);
+    const n = parse(text);
     // Half-typed numbers below the minimum are not shown on the canvas.
     if (n !== null && fit(n) === fitNumber(n, { precision })) gesture.preview(fit(n));
   }
 
   function commit() {
     if (draft !== null) {
-      const n = parseNumber(draft, unit);
+      const n = parse(draft);
       if (n === null) return cancel();
       draft = null;
       gesture.preview(fit(n));
@@ -70,7 +83,7 @@
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Enter') {
       // Text that is no number must not submit a surrounding form with the old value.
-      if (draft !== null && parseNumber(draft, unit) === null) event.preventDefault();
+      if (draft !== null && parse(draft) === null) event.preventDefault();
       commit();
     } else if (event.key === 'Escape' && (draft !== null || gesture.active)) {
       // Keeps a surrounding dialog or popover open.
@@ -79,7 +92,9 @@
       cancel();
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      const from = (draft === null ? null : parseNumber(draft, unit)) ?? value;
+      const from = (draft === null ? null : parse(draft)) ?? (mixed ? null : value);
+      // There is no number to step from.
+      if (from === null) return;
       const amount = step * (event.shiftKey ? 10 : 1);
       draft = null;
       gesture.preview(fit(from + (event.key === 'ArrowUp' ? amount : -amount)));
@@ -91,7 +106,7 @@
   }
 
   function pointerdown(event: PointerEvent) {
-    if (disabled || event.button !== 0) return;
+    if (disabled || mixed || event.button !== 0) return;
     event.preventDefault();
     commit();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -130,7 +145,7 @@
   <!-- Dragging is a shortcut; the input does the same from the keyboard. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <label
-    class={['ui-label touch-none select-none', !disabled && 'cursor-ew-resize']}
+    class={['ui-label touch-none select-none', !disabled && !mixed && 'cursor-ew-resize']}
     for={id}
     onpointerdown={pointerdown}
     onpointermove={pointermove}
@@ -148,13 +163,13 @@
     type="text"
     autocomplete="off"
     role="spinbutton"
-    aria-valuenow={value}
+    aria-valuenow={mixed ? undefined : value}
     aria-valuemin={min}
     aria-valuemax={max}
-    aria-valuetext={format(value)}
+    aria-valuetext={shown}
     aria-invalid={error ? true : undefined}
     aria-describedby={error ? `${id}-error` : undefined}
-    value={draft ?? format(value)}
+    value={draft ?? shown}
     oninput={(event) => type(event.currentTarget.value)}
     onfocus={(event) => event.currentTarget.select()}
     onblur={commit}

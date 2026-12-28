@@ -19,8 +19,9 @@ export function createGesture<T>(
   let start: { value: T } | null = null;
 
   return {
-    preview(value: T) {
-      if (value === read()) return;
+    /** `always` also reports the value that is there, for when it stands for several that differ. */
+    preview(value: T, always = false) {
+      if (value === read() && !always) return;
       start ??= { value: read() };
       write(value);
       events().onpreview?.(value);

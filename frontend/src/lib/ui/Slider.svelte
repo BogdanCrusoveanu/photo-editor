@@ -12,6 +12,8 @@
     /** Double-click, Delete or Backspace goes back to this. */
     defaultValue?: number;
     disabled?: boolean;
+    /** `value` stands for several that differ, so a key or a reset to it is a change too. */
+    mixed?: boolean;
     /** How the value is shown and read out. */
     format?: (value: number) => string;
     /** A CSS background for the track, such as a hue gradient. */
@@ -26,6 +28,7 @@
     step = 1,
     defaultValue,
     disabled = false,
+    mixed = false,
     format = String,
     track,
     onpreview,
@@ -53,7 +56,7 @@
 
   function input({ currentTarget }: { currentTarget: HTMLInputElement }) {
     if (drag === 'dropped') currentTarget.value = String(value);
-    else gesture.preview(currentTarget.valueAsNumber);
+    else gesture.preview(currentTarget.valueAsNumber, mixed);
   }
 
   /** How many steps each key moves. */
@@ -87,12 +90,12 @@
     if (steps === undefined) return;
     event.preventDefault();
     const amount = steps * step * (event.shiftKey ? 10 : 1);
-    gesture.preview(fitNumber(value + amount, { min, max, precision: 4 }));
+    gesture.preview(fitNumber(value + amount, { min, max, precision: 4 }), mixed);
   }
 
   function reset() {
     if (defaultValue === undefined || disabled) return;
-    gesture.preview(defaultValue);
+    gesture.preview(defaultValue, mixed);
     gesture.commit();
   }
 </script>

@@ -67,6 +67,9 @@ Show messages with `toasts.show(message, action?)`.
 
 An entry of a menu can be a group of choices with one that is on (`MenuChoices`), each with a line that explains it.
 
+`NumberField` with `mixed` says "Mixed" until a number is typed. `format` and `parse` replace `unit`, such as for lengths.
+A `Slider` with `mixed` also reports a key or a reset that lands on the value it shows.
+
 `SortableList` changes nothing itself: `onmove(keys, index)` gives the rows that move and their place among the others, 0 at
 the top. A button in its rows takes the `tabindex` that the `actions` snippet gets, because Tab stops at one row only.
 

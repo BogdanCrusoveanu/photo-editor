@@ -8,11 +8,15 @@
   import type { PhotoItem, ShapeSpec } from '#lib/doc/types.ts';
   import Button from '#lib/ui/Button.svelte';
   import Slider from '#lib/ui/Slider.svelte';
-  import { commands, type Command, type CommandId, type Shell } from '../commands.ts';
+  import { commands, type Command, type CommandId } from '../commands.ts';
   import { sliding } from '../sliding.ts';
   import { getEditor } from '../store.svelte.ts';
+  import type { SectionProps } from './sections.ts';
 
-  let { frame, shell }: { frame: PhotoItem; shell: Shell } = $props();
+  let { items, shell }: SectionProps = $props();
+
+  /** The one photo or empty frame that this section is shown for. */
+  const frame = $derived(items[0] as PhotoItem);
 
   const store = getEditor();
 
@@ -70,7 +74,7 @@
   </Button>
 {/snippet}
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4" title={editable ? undefined : 'Locked. Unlock to change it.'}>
   <div role="group" aria-label="Shape">
     <h3 class="ui-label mb-1">Shape</h3>
     <!-- As wide as their names need: three equal columns are too narrow for the longest one. -->

@@ -20,15 +20,15 @@
   import { PHOTO_DRAG, PhotoAdder } from './addPhotos.svelte.ts';
   import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
-  import { selectedFrame, type Shell } from './commands.ts';
+  import type { Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
   import LayersPanel from './panels/LayersPanel.svelte';
-  import PhotoSection from './panels/PhotoSection.svelte';
   import PhotosPanel from './panels/PhotosPanel.svelte';
+  import PropertiesPanel from './panels/PropertiesPanel.svelte';
   import { isDialogOpen, Keyboard } from './shortcuts.ts';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import { EditorStore, setEditor } from './store.svelte.ts';
@@ -167,7 +167,6 @@
     }
   }
 
-  const frame = $derived(selectedFrame(store));
   $effect(() => {
     // A sheet covers the photo.
     if (store.adjusting !== null) panels.sheet = null;
@@ -223,17 +222,7 @@
 <!-- What each panel holds comes with the story that builds it. -->
 {#snippet content(panel: Panel)}
   {#if panel === 'properties'}
-    {#if frame}
-      <PhotoSection {frame} {shell} />
-    {:else}
-      <p class="text-muted">
-        {#if store.selection.length > 0}
-          {store.selection.length} selected
-        {:else}
-          Design, {store.doc.width} × {store.doc.height} px
-        {/if}
-      </p>
-    {/if}
+    <PropertiesPanel {shell} />
   {:else if panel === 'photos'}
     <PhotosPanel {library} {photos} {autosave} {shell} />
   {:else if panel === 'layers'}
