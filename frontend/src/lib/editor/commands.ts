@@ -1,6 +1,7 @@
 // What the user can do in the editor. Buttons, menus and shortcuts all run these, never an edit directly.
 // The keys for them are in `shortcuts.ts`.
 
+import { alignItems, distributeItems, type Alignment } from '#lib/doc/align.ts';
 import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
 import {
   addFrame,
@@ -125,6 +126,23 @@ function reorder(id: string, label: string, to: 'front' | 'back' | 'forward' | '
     run: (store) => store.commit(label, (doc) => edit(doc, store))
   } satisfies Command;
 }
+
+/** An edit of the whole selection, as one step. Off when it would change nothing. */
+function arrange(
+  id: string,
+  label: string,
+  edit: (doc: DesignDoc, ids: readonly string[]) => DesignDoc
+) {
+  return {
+    id,
+    label,
+    isEnabled: (store) => edit(store.doc, store.selection) !== store.doc,
+    run: (store) => store.commit(label, (doc) => edit(doc, store.selection))
+  } satisfies Command;
+}
+
+const align = (id: string, label: string, to: Alignment) =>
+  arrange(id, label, (doc, ids) => alignItems(doc, ids, to));
 
 /** Quick presses are one undo step, whatever their direction. */
 function nudge(id: string, dx: number, dy: number) {
@@ -371,6 +389,18 @@ export const commands = {
   backward: reorder('backward', 'Send backward', 'backward'),
   toFront: reorder('toFront', 'Bring to front', 'front'),
   toBack: reorder('toBack', 'Send to back', 'back'),
+  alignLeft: align('alignLeft', 'Align left', 'left'),
+  alignCenter: align('alignCenter', 'Align centre', 'center'),
+  alignRight: align('alignRight', 'Align right', 'right'),
+  alignTop: align('alignTop', 'Align top', 'top'),
+  alignMiddle: align('alignMiddle', 'Align middle', 'middle'),
+  alignBottom: align('alignBottom', 'Align bottom', 'bottom'),
+  distributeX: arrange('distributeX', 'Distribute horizontally', (doc, ids) =>
+    distributeItems(doc, ids, 'x')
+  ),
+  distributeY: arrange('distributeY', 'Distribute vertically', (doc, ids) =>
+    distributeItems(doc, ids, 'y')
+  ),
   selectTool: chooseTool('selectTool', 'Select tool', 'select'),
   handTool: chooseTool('handTool', 'Hand tool', 'hand'),
   // Zooming is always on, also at the limits: the browser would zoom the page instead.

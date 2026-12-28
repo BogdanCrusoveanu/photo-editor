@@ -3,6 +3,7 @@
 import type { Component } from 'svelte';
 import type { Item } from '#lib/doc/types.ts';
 import type { Shell } from '../commands.ts';
+import ArrangeSection from './ArrangeSection.svelte';
 import DesignSection from './DesignSection.svelte';
 import LookSection from './LookSection.svelte';
 import PhotoSection from './PhotoSection.svelte';
@@ -33,5 +34,6 @@ export const sections: readonly Section[] = [
     component: PhotoSection
   },
   { id: 'size', appliesTo: some, component: SizeSection },
+  { id: 'arrange', appliesTo: some, component: ArrangeSection },
   { id: 'look', appliesTo: some, component: LookSection }
 ];

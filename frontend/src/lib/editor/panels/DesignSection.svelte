@@ -81,6 +81,11 @@
 <div class="flex flex-col gap-4">
   <p class="text-muted tabular-nums">Design, {doc.width} × {doc.height} px</p>
 
+  <label class="flex min-h-(--control-h) cursor-pointer items-center gap-2">
+    <input type="checkbox" bind:checked={() => settings.snap, (snap) => (settings.snap = snap)} />
+    Snap to guides
+  </label>
+
   <fieldset>
     <legend class="ui-label mb-1">When the size changes</legend>
     {#each modes as mode (mode.value)}

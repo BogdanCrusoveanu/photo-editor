@@ -21,7 +21,13 @@ Items line up with each other and with the design without careful aiming.
 
 ## Done when
 
-- [ ] Tests for edges, centres, equal gaps, ties, zoom 25% and 400%, and rotated items
-- [ ] Guides appear only while snapped and vanish on release
-- [ ] A snap calculation with 300 items takes under 2 ms (test with a generous limit)
-- [ ] Align and distribute are one undo entry each
+- [x] Tests for edges, centres, equal gaps, ties, zoom 25% and 400%, and rotated items
+- [x] Guides appear only while snapped and vanish on release
+- [x] A snap calculation with 300 items takes under 2 ms (test with a generous limit)
+- [x] Align and distribute are one undo entry each
+
+## Notes
+
+- A resize snaps to edges and centres, not to equal gaps. A box turned by other than a quarter turn does not snap on resize.
+- A two-finger pinch does not snap. The setting is "Snap to guides", in the design's properties.
+- Distribute keeps the first, the last and locked items in place. Align and distribute leave hidden items out.

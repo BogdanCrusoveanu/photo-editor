@@ -9,6 +9,7 @@ export const UNITS: readonly Unit[] = ['px', 'cm', 'mm', 'inch'];
 export const STEPS: Record<Unit, number> = { px: 1, cm: 0.01, mm: 0.1, inch: 0.01 };
 
 const KEY = 'editor-unit';
+const SNAP_KEY = 'editor-snap';
 
 function saved(): Unit {
   try {
@@ -20,12 +21,35 @@ function saved(): Unit {
   }
 }
 
+function savedSnap() {
+  try {
+    return localStorage.getItem(SNAP_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
 class Settings {
+  #snap = $state(savedSnap());
   #unit = $state<Unit>(saved());
   /** Whether width and height change together. */
   keepRatio = $state(true);
   /** What happens to the items when the design gets another size. */
   resizeMode = $state<ResizeMode>('keep');
+
+  /** Whether what is dragged snaps to other items and to the design. */
+  get snap() {
+    return this.#snap;
+  }
+
+  set snap(snap: boolean) {
+    this.#snap = snap;
+    try {
+      localStorage.setItem(SNAP_KEY, snap ? 'on' : 'off');
+    } catch {
+      // As for the unit.
+    }
+  }
 
   get unit() {
     return this.#unit;

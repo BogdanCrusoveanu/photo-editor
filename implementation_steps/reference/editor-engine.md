@@ -77,6 +77,12 @@ pixels of the canvas. Zoom range 5% to 1600%.
   follow transparent PNG edges. Canvas ignores zoom for shadow blur and offset, so multiply both by the current scale.
 - Do not use `ctx.filter`: Safari support is not reliable. Adjust pixels instead (story 061).
 
+## Snapping
+
+`lib/doc/snap.ts` is pure: `snapTargets` once at the start of a drag, then `snapMove` or `snapResize` for each step. The
+select tool keeps the guides of the last step, which `render/guides.ts` draws on the overlay. `settings.snap` turns it
+off for good, and Mod while it is held. Nudges, typed numbers and pinches do not snap.
+
 ## Touch and trackpad
 
 - `tools/gestures.ts` says what touches mean. `Recognizer` has no clock and no timer, so tests feed it recorded lists.

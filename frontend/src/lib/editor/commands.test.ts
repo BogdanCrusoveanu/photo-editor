@@ -314,3 +314,23 @@ test('zoom, fit, save and help are asked of the editor around the store', () => 
   }
   expect(store.canUndo).toBe(false);
 });
+
+test('align and distribute are one undo step each', () => {
+  const at = (id: string, x: number) => createShape({ id, x, y: x, w: 100, h: 100 });
+  const store = new EditorStore(createDoc({ items: [at('a', 100), at('b', 200), at('c', 700)] }));
+  const before = store.doc;
+  store.selection = ['a', 'b', 'c'];
+  for (const command of [commands.distributeX, commands.alignTop]) {
+    const was = store.doc;
+    command.run(store);
+    expect(store.undoLabel).toBe(command.label);
+    expect(command.isEnabled(store)).toBe(false);
+    store.undo();
+    expect(store.doc).toBe(was);
+    store.redo();
+  }
+  store.undo();
+  store.undo();
+  expect(store.doc).toBe(before);
+  expect(store.canUndo).toBe(false);
+});

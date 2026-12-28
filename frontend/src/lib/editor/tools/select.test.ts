@@ -3,15 +3,17 @@ import { createDoc, createShape } from '#lib/doc/create.ts';
 import { cornerPoints, type Point } from '#lib/doc/geometry.ts';
 import type { DesignDoc, Item } from '#lib/doc/types.ts';
 import { ImageCache } from '../render/imageCache.ts';
+import { settings } from '../panels/settings.svelte.ts';
 import { itemOf, syncItems, type ItemNodes } from '../render/items.ts';
 import { createTestStage } from '../render/testStage.ts';
 import { EditorStore } from '../store.svelte.ts';
 import { SelectTool } from './select.ts';
 
-type Keys = { shiftKey?: boolean; altKey?: boolean };
+type Keys = { shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean };
 
 let close = () => {};
 afterEach(() => {
+  settings.snap = true;
   close();
   vi.unstubAllGlobals();
 });
@@ -86,6 +88,7 @@ function setup(items: Item[], zoom = 1) {
     grab: (at: Point) => send(stage.content, 'mousedown', at, {}),
     isPointing: () => tool.isPointing,
     shaking: () => tool.shaking,
+    guides: () => tool.guides,
     cancelPointer: (id: number) => send(window, 'pointercancel', { x: 0, y: 0 }, {}, id),
     select: (...ids: string[]) => {
       store.selection = ids;
@@ -367,5 +370,76 @@ describe('the handles', () => {
     expect(itemOf(shape('a')).w).toBe(100);
     expect(shape('a').x()).toBe(400);
     expect(store.canUndo).toBe(false);
+  });
+});
+
+describe('snapping', () => {
+  const items = () => [box('a', 200, 200), box('b', 500, 500)];
+
+  test('a move snaps, with guides that vanish on release', async () => {
+    const { drag, up, item, guides } = setup(items());
+    await drag({ x: 200, y: 200 }, { x: 496, y: 300 });
+    expect(guides()).not.toEqual([]);
+    await up({ x: 496, y: 300 });
+    expect(guides()).toEqual([]);
+    expect(item('a')).toMatchObject({ x: 500, y: 300 });
+  });
+
+  test('Escape takes the guides away too', async () => {
+    const { drag, press, guides } = setup(items());
+    await drag({ x: 200, y: 200 }, { x: 496, y: 300 });
+    await press('Escape');
+    expect(guides()).toEqual([]);
+  });
+
+  test('Mod turns it off while held, and so does the setting', async () => {
+    const { drag, up, item, guides } = setup(items());
+    await drag({ x: 200, y: 200 }, { x: 496, y: 300 }, { ctrlKey: true });
+    expect(guides()).toEqual([]);
+    await up({ x: 496, y: 300 });
+    expect(item('a').x).toBe(496);
+
+    settings.snap = false;
+    await drag({ x: 496, y: 300 }, { x: 497, y: 700 });
+    await up({ x: 497, y: 700 });
+    expect(item('a').x).toBe(497);
+  });
+
+  test('Mod turns it off for a resize too', async () => {
+    const { drag, up, item, handle, select, guides } = setup(items());
+    select('a');
+    const from = handle('middle-right');
+    const to = { x: 447, y: from.y };
+    await drag(from, to, { ctrlKey: true });
+    expect(guides()).toEqual([]);
+    await up(to, { ctrlKey: true });
+    expect(item('a').w).toBe(297);
+  });
+
+  test('a line closer than the minimum size shows no guide', async () => {
+    // Its left edge is 2 px before that of the other one.
+    const { drag, up, item, handle, select, guides } = setup([
+      box('a', 498, 200),
+      box('b', 500, 500)
+    ]);
+    select('a');
+    const from = handle('middle-right');
+    const to = { x: 450, y: from.y };
+    await drag(from, to);
+    expect(guides()).toEqual([]);
+    await up(to);
+    expect(item('a').w).toBe(4);
+  });
+
+  test.each([1, 0.5])('a resize snaps the dragged edge at zoom %f', async (zoom) => {
+    const { drag, up, item, handle, select, guides } = setup(items(), zoom);
+    select('a');
+    const from = handle('middle-right');
+    const to = { x: 447 * zoom, y: from.y };
+    await drag(from, to);
+    expect(guides()).not.toEqual([]);
+    await up(to);
+    expect(guides()).toEqual([]);
+    expect(item('a')).toMatchObject({ x: 300, w: 300, h: 100 });
   });
 });

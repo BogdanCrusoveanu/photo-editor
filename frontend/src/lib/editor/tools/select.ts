@@ -13,7 +13,18 @@ import {
 } from '#lib/doc/geometry.ts';
 import { canTransform, duplicateItems, moveItems, updateItems } from '#lib/doc/ops.ts';
 import { itemsAt, itemsTouching } from '#lib/doc/pick.ts';
+import {
+  SNAP_DISTANCE,
+  snapMove,
+  snapResize,
+  snapTargets,
+  type Guide,
+  type HandleFrame,
+  type SnapTargets
+} from '#lib/doc/snap.ts';
 import type { DesignDoc, Item } from '#lib/doc/types.ts';
+import { settings } from '../panels/settings.svelte.ts';
+import { createGuides } from '../render/guides.ts';
 import type { ImageCache } from '../render/imageCache.ts';
 import {
   createItemNode,
@@ -59,6 +70,9 @@ type Gesture =
       ghosts: Shape[];
       copy: boolean;
       by: Point;
+      /** The box around what moves, as it was before. */
+      box: Box;
+      targets: SnapTargets;
     }
   | { kind: 'marquee'; from: Point; base: readonly string[] }
   | {
@@ -77,6 +91,9 @@ type Gesture =
       min: { minWidth: number; minHeight: number };
       centred: boolean;
       changed: boolean;
+      targets: SnapTargets;
+      /** Whether Mod is held, which turns snapping off. */
+      free: boolean;
     };
 
 /** What a menu on the canvas is for: the selection, or the canvas itself where nothing can be selected. */
@@ -149,7 +166,9 @@ export class SelectTool {
   /** The item whose lock shakes, and since when. */
   private shake: { id: string; since: number } | null = null;
   /** The theme's colours, as the canvas can use them. */
-  private colors = { accent: '', onAccent: '' };
+  private colors = { accent: '', onAccent: '', guide: '' };
+  /** The guide lines of what the drag is snapped to now. */
+  private snapped: readonly Guide[] = [];
 
   constructor(options: SelectToolOptions) {
     ({
@@ -163,6 +182,7 @@ export class SelectTool {
     } = options);
     this.overlay.add(
       createMarks(() => this.marks()),
+      createGuides(() => ({ guides: this.snapped, color: this.colors.guide })),
       this.transformer
     );
     this.listenToHandles();
@@ -225,8 +245,13 @@ export class SelectTool {
     const { style } = this.container;
     style.color = 'var(--accent)';
     style.outlineColor = 'var(--on-accent)';
+    style.caretColor = 'var(--guide)';
     const computed = getComputedStyle(this.container);
-    this.colors = { accent: computed.color, onAccent: computed.outlineColor };
+    this.colors = {
+      accent: computed.color,
+      onAccent: computed.outlineColor,
+      guide: computed.caretColor
+    };
   }
 
   private selectedNodes() {
@@ -281,7 +306,9 @@ export class SelectTool {
     window.addEventListener(
       'pointermove',
       (event) => {
-        if (event.pointerId === this.pointerId) this.drag(this.toCanvas(event), event.shiftKey);
+        if (event.pointerId !== this.pointerId) return;
+        const free = event.ctrlKey || event.metaKey;
+        this.drag(this.toCanvas(event), event.shiftKey, free);
       },
       { signal }
     );
@@ -360,7 +387,7 @@ export class SelectTool {
   }
 
   /** Moves what was pressed, or draws the selection rectangle. */
-  drag(to: Point, oneAxis: boolean) {
+  drag(to: Point, oneAxis: boolean, free = false) {
     const { gesture } = this;
     if (!gesture) return;
     this.pointer = to;
@@ -368,7 +395,7 @@ export class SelectTool {
       const { from } = gesture;
       if (Math.hypot(to.x - from.x, to.y - from.y) >= DRAG_DISTANCE) this.startDrag(gesture);
     }
-    if (this.gesture?.kind === 'move') this.moveNodes(this.gesture, oneAxis);
+    if (this.gesture?.kind === 'move') this.moveNodes(this.gesture, oneAxis, free);
     else if (this.gesture?.kind === 'marquee') this.sweep(this.gesture);
   }
 
@@ -491,7 +518,17 @@ export class SelectTool {
           return ghost;
         })
       : [];
-    this.gesture = { kind: 'move', from, nodes, ghosts, copy: alt, by: { x: 0, y: 0 } };
+    this.gesture = {
+      kind: 'move',
+      from,
+      nodes,
+      ghosts,
+      copy: alt,
+      by: { x: 0, y: 0 },
+      box: uniteBoxes(nodes.map((node) => rotatedBounds(itemOf(node))))!,
+      // The originals of a copy stay, so they count too.
+      targets: this.targetsBeside(alt ? [] : nodes)
+    };
   }
 
   /** Says without words that an item is locked. */
@@ -508,11 +545,47 @@ export class SelectTool {
     step();
   }
 
-  private moveNodes(gesture: Extract<Gesture, { kind: 'move' }>, oneAxis: boolean) {
+  /** What a drag of these nodes can snap to: the design, and the other items that are in view. */
+  private targetsBeside(nodes: readonly Shape[]): SnapTargets {
+    const dragged = new Set(nodes.map((node) => itemOf(node).id));
+    const from = this.toDesign({ x: 0, y: 0 });
+    const to = this.toDesign({ x: this.stage.width(), y: this.stage.height() });
+    const others = this.store.doc.items
+      .filter((item) => item.visible && !dragged.has(item.id))
+      .map(rotatedBounds)
+      .filter(({ x, y, w, h }) => x <= to.x && x + w >= from.x && y <= to.y && y + h >= from.y);
+    return snapTargets(this.store.doc, others);
+  }
+
+  /** How near an edge must be to snap, in design pixels. */
+  private get reach() {
+    return SNAP_DISTANCE / this.stage.scaleX();
+  }
+
+  /** What the guides show now. */
+  get guides() {
+    return this.snapped;
+  }
+
+  private moveNodes(gesture: Extract<Gesture, { kind: 'move' }>, oneAxis: boolean, free: boolean) {
     const from = this.toDesign(gesture.from);
     const to = this.toDesign(this.pointer);
     const by = { x: to.x - from.x, y: to.y - from.y };
-    if (oneAxis) by[Math.abs(by.x) > Math.abs(by.y) ? 'y' : 'x'] = 0;
+    const axes = { x: true, y: true };
+    if (oneAxis) {
+      const still = Math.abs(by.x) > Math.abs(by.y) ? 'y' : 'x';
+      by[still] = 0;
+      axes[still] = false;
+    }
+    this.snapped = [];
+    if (settings.snap && !free) {
+      const { box, targets } = gesture;
+      const moved = { ...box, x: box.x + by.x, y: box.y + by.y };
+      const { dx, dy, guides } = snapMove(moved, targets, this.reach, axes);
+      by.x += dx;
+      by.y += dy;
+      this.snapped = guides;
+    }
     gesture.by = by;
     for (const node of gesture.nodes) {
       const item = itemOf(node);
@@ -604,6 +677,7 @@ export class SelectTool {
   private finish() {
     this.pointerId = -1;
     this.store.live = null;
+    this.snapped = [];
     // The box of several items would otherwise stay turned, or the wrong size.
     this.transformer.nodes([]);
     this.refresh();
@@ -633,7 +707,9 @@ export class SelectTool {
         anchor,
         min: minimumFrame({ width: transformer.width(), height: transformer.height() }, items),
         centred: false,
-        changed: false
+        changed: false,
+        targets: this.targetsBeside(nodes),
+        free: false
       };
       this.startDoc = this.store.doc;
     });
@@ -641,7 +717,10 @@ export class SelectTool {
     // Called before each step, with the only look at the keys that the handles give, and at where
     // the finger is that drags them: the stage knows only of the first one on the screen.
     transformer.anchorDragBoundFunc((_, next, event) => {
-      if (this.gesture?.kind === 'transform') this.gesture.centred = event.altKey;
+      if (this.gesture?.kind === 'transform') {
+        this.gesture.centred = event.altKey;
+        this.gesture.free = event.ctrlKey || event.metaKey;
+      }
       this.pointer = next;
       return next;
     });
@@ -649,11 +728,15 @@ export class SelectTool {
     transformer.limit = (old, next) => {
       const { gesture } = this;
       if (gesture?.kind !== 'transform' || gesture.rotate) return next;
-      return limitFrame(old, next, {
+      const snapped = this.snapFrame(old, next, gesture);
+      const limited = limitFrame(old, snapped, {
         ...gesture.min,
         anchor: gesture.anchor,
         centred: gesture.centred
       });
+      // The minimum size pushed it off the line that it was snapped to.
+      if (limited !== snapped) this.snapped = [];
+      return limited;
     };
 
     // Once for each node. A resize changes the frame and not the photo.
@@ -682,6 +765,7 @@ export class SelectTool {
       // Cancelled, if there is no gesture any more.
       if (gesture?.kind !== 'transform') return;
       this.gesture = null;
+      this.snapped = [];
       if (gesture.changed) this.commitFrames(gesture.rotate ? 'Rotate' : 'Resize', gesture.nodes);
       else this.restore(gesture.nodes);
       // The handles are still in the middle of ending.
@@ -689,6 +773,42 @@ export class SelectTool {
         if (!this.listeners.signal.aborted && !this.gesture) this.finish();
       });
     });
+  }
+
+  /** Snaps a step of a resize. The handles count in CSS pixels of the canvas. */
+  private snapFrame(
+    old: HandleFrame,
+    next: HandleFrame,
+    { anchor, centred, free, targets }: Extract<Gesture, { kind: 'transform' }>
+  ): HandleFrame {
+    this.snapped = [];
+    if (free || !settings.snap) return next;
+    const zoom = this.stage.scaleX();
+    const x = this.stage.x();
+    const y = this.stage.y();
+    const corner = /^(top|bottom)-(left|right)$/.test(anchor);
+    const even = corner && Math.abs(next.width / old.width - next.height / old.height) < 1e-6;
+    const { frame, guides } = snapResize(
+      {
+        ...next,
+        x: (next.x - x) / zoom,
+        y: (next.y - y) / zoom,
+        width: next.width / zoom,
+        height: next.height / zoom
+      },
+      { anchor, centred, even },
+      targets,
+      this.reach
+    );
+    if (guides.length === 0) return next;
+    this.snapped = guides;
+    return {
+      ...frame,
+      x: frame.x * zoom + x,
+      y: frame.y * zoom + y,
+      width: frame.width * zoom,
+      height: frame.height * zoom
+    };
   }
 
   /** Outlines where the handles show none, locks, the selection rectangle and what is hovered. */
