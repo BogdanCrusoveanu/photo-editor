@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createDoc, createPhoto, createShape, createText } from './create.ts';
 import {
   addItems,
+  areLocked,
   canDelete,
   canEdit,
   canSelectOnCanvas,
@@ -14,6 +15,7 @@ import {
   resizeItem,
   setLock,
   setVisible,
+  toggleLock,
   updateItems
 } from './ops.ts';
 import type { DesignDoc, Lock } from './types.ts';
@@ -96,6 +98,37 @@ describe('a mixed selection', () => {
     const doc = sample('position');
     const after = updateItems(doc, ['b'], { x: 99, opacity: 0.5 });
     expect(item(after, 'b')).toMatchObject({ x: 10, opacity: 0.5 });
+  });
+});
+
+describe('the lock button', () => {
+  const mixed = createDoc({
+    items: [
+      createPhoto({ id: 'a' }),
+      createShape({ id: 'b', lock: 'position' }),
+      createText({ id: 'c', lock: 'all' })
+    ]
+  });
+  const locks = (doc: DesignDoc) => doc.items.map((item) => item.lock);
+
+  test('locks what is free first, then unlocks everything', () => {
+    const ids = ['a', 'b', 'c'];
+    const locked = toggleLock(mixed, ids);
+    // A full lock does not become a weaker one.
+    expect(locks(locked)).toEqual(['position', 'position', 'all']);
+    expectOnlyChanged(mixed, locked, ['a']);
+    expect(areLocked(mixed, ids)).toBe(false);
+    expect(areLocked(locked, ids)).toBe(true);
+    expect(locks(toggleLock(locked, ids))).toEqual(['none', 'none', 'none']);
+  });
+
+  test('looks only at the items it is for', () => {
+    expect(locks(toggleLock(mixed, ['b']))).toEqual(['none', 'none', 'all']);
+    // Nothing is not locked, and there is nothing to change.
+    for (const none of [[], ['z']]) {
+      expect(areLocked(mixed, none)).toBe(false);
+      expect(toggleLock(mixed, none)).toBe(mixed);
+    }
   });
 });
 

@@ -18,7 +18,7 @@ import {
   type Gesture,
   type Keys
 } from '../tools/gestures.ts';
-import { SelectTool } from '../tools/select.ts';
+import { SelectTool, type MenuTarget } from '../tools/select.ts';
 import { paintFill } from './drawItem.ts';
 import { ImageCache, type LocalImages } from './imageCache.ts';
 import { syncItems, type ItemNodes } from './items.ts';
@@ -37,8 +37,11 @@ export type StageOptions = {
   store: EditorStore;
   /** The controller changed the view: it fitted, or the user zoomed or moved it. */
   onview: (view: View) => void;
-  /** A right-click or a long press on an item, which is now selected. A point of the window. */
-  onmenu?: (at: Point) => void;
+  /**
+   * A right-click or a long press, at a point of the window: on an item, which is now selected, or
+   * where there is none.
+   */
+  onmenu?: (at: Point, target: MenuTarget) => void;
   /** Where a photo is loaded from. */
   urlOf?: (assetId: string) => string;
   /** Asked first, for photos that need no loading. */
@@ -303,9 +306,10 @@ export class StageController {
 
   /** A menu for what is at this point of the canvas. */
   private openMenu(at: Point) {
-    if (!this.select.pick(at)) return;
+    const target = this.select.pick(at);
+    if (!target) return;
     const box = this.container.getBoundingClientRect();
-    this.onmenu?.({ x: at.x + box.left, y: at.y + box.top });
+    this.onmenu?.({ x: at.x + box.left, y: at.y + box.top }, target);
   }
 
   /** Fingers on the canvas, see `shortcuts.md § Touch`. */

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onSignInNeeded } from '#lib/api/client.ts';
 import { createDoc, createPhoto } from '#lib/doc/create.ts';
 import { moveItems } from '#lib/doc/ops.ts';
+import { parseDoc } from '#lib/doc/schema.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
 import { Autosave } from './autosave.svelte.ts';
+import { commands } from './commands.ts';
 import { EditorStore } from './store.svelte.ts';
 
 type Answer = 'ok' | 'offline' | 'lost' | number;
@@ -123,6 +125,20 @@ describe('when it saves', () => {
     expect([autosave.state, autosave.dirty]).toEqual(['saved', false]);
     await pass(HOUR);
     expect(api.puts).toHaveLength(1);
+  });
+
+  it('saves a lock, which is there when the design is opened again, and its undo', async () => {
+    const { store, autosave, api, undo } = setUp();
+    const saved = () => parseDoc(api.doc);
+    store.selection = ['p'];
+    commands.toggleLock.run(store);
+    autosave.changed();
+    await pass(1500);
+    expect(saved()).toEqual(store.doc);
+    expect(saved().items[0]!.lock).toBe('position');
+    undo();
+    await pass(1500);
+    expect(saved().items[0]!.lock).toBe('none');
   });
 
   it('waits at most 10 s while edits keep coming', async () => {

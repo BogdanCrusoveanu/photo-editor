@@ -16,6 +16,7 @@
     /** Shown instead of the label, which then only names the button. */
     icon?: Snippet;
     disabled?: boolean;
+    onopen?: () => void;
     /** Call `preventDefault` on the event to move the focus elsewhere than to the button. */
     oncloseautofocus?: (event: Event) => void;
   };
@@ -27,11 +28,12 @@
     items,
     icon,
     disabled = false,
+    onopen,
     oncloseautofocus
   }: Props = $props();
 </script>
 
-<DropdownMenu.Root>
+<DropdownMenu.Root onOpenChange={(open) => open && onopen?.()}>
   <DropdownMenu.Trigger
     class={['ui-button', icon && 'ui-button-ghost ui-icon-button', style]}
     aria-label={name}
@@ -42,7 +44,7 @@
   <DropdownMenu.Portal>
     <DropdownMenu.Content
       sideOffset={4}
-      class="ui-popup min-w-48"
+      class="ui-popup min-w-48 outline-none"
       onCloseAutoFocus={oncloseautofocus}
     >
       <MenuItems {items} />

@@ -11,16 +11,21 @@ import {
   setFit
 } from '#lib/doc/photos.ts';
 import {
+  areLocked,
   canDelete,
   canEdit,
   canSelectOnCanvas,
   canTransform,
   duplicateItems,
+  itemsOf,
   moveItems,
   removeItems,
-  reorderItems
+  reorderItems,
+  setLock,
+  toggleLock
 } from '#lib/doc/ops.ts';
-import type { DesignDoc, PhotoItem } from '#lib/doc/types.ts';
+import type { DesignDoc, Lock, PhotoItem } from '#lib/doc/types.ts';
+import type { MenuChoices } from '#lib/ui/MenuItems.svelte';
 import type { EditorStore, Tool } from './store.svelte.ts';
 
 /** What a command can ask of the editor around the store. */
@@ -37,7 +42,7 @@ export interface Shell {
   photoSize(assetId: string): PhotoSize | null;
   /** The middle of what is on screen, in design pixels. */
   middle(): Point;
-  report(message: string): void;
+  report(message: string, action?: { label: string; run: () => void }): void;
 }
 
 export interface Command {
@@ -70,6 +75,47 @@ export function selectedPhoto(store: EditorStore): FilledFrame | null {
   return frame?.content ? (frame as FilledFrame) : null;
 }
 
+/** What the lock button does next. */
+export const lockLabel = ({ doc }: EditorStore, ids: readonly string[]) =>
+  areLocked(doc, ids) ? 'Unlock' : 'Lock';
+
+/** What the lock button of these items does, as one undo step. */
+export function pressLock(store: EditorStore, ids: readonly string[]) {
+  store.commit(lockLabel(store, ids), (doc) => toggleLock(doc, ids));
+}
+
+const unlock = (store: EditorStore, ids: readonly string[]) =>
+  store.commit('Unlock', (doc) => setLock(doc, ids, 'none'));
+
+/** The menu of the lock button of these items. */
+export function lockChoices(
+  store: EditorStore,
+  ids: readonly string[],
+  onchosen?: () => void
+): MenuChoices {
+  const items = itemsOf(store.doc, ids);
+  const lock = items[0]?.lock ?? null;
+  return {
+    name: 'Lock',
+    value: items.every((item) => item.lock === lock) ? lock : null,
+    choices: [
+      { value: 'none', label: 'Unlocked' },
+      {
+        value: 'position',
+        label: 'Lock position',
+        hint: 'Stays in place. You can still change the photo.'
+      },
+      { value: 'all', label: 'Lock everything', hint: 'Cannot be selected on the canvas.' }
+    ],
+    onchoose: (value) => {
+      const lock = value as Lock;
+      if (lock === 'none') unlock(store, ids);
+      else store.commit('Lock', (doc) => setLock(doc, ids, lock));
+      onchosen?.();
+    }
+  };
+}
+
 function reorder(id: string, label: string, to: 'front' | 'back' | 'forward' | 'backward') {
   const edit = (doc: DesignDoc, store: EditorStore) => reorderItems(doc, store.selection, to);
   return {
@@ -86,8 +132,7 @@ function nudge(id: string, dx: number, dy: number) {
     id,
     label: `Move by ${Math.abs(dx + dy)} px`,
     isEnabled: (store) =>
-      store.adjusting !== null ||
-      store.doc.items.some((item) => store.selection.includes(item.id) && canTransform(item)),
+      store.adjusting !== null || itemsOf(store.doc, store.selection).some(canTransform),
     run: (store, shell) => {
       if (store.adjusting === null) {
         const edit = (doc: DesignDoc) => moveItems(doc, store.selection, dx, dy);
@@ -178,9 +223,39 @@ export const commands = {
   delete: {
     id: 'delete',
     label: 'Delete',
-    isEnabled: (store) =>
-      store.doc.items.some((item) => store.selection.includes(item.id) && canDelete(item)),
-    run: (store) => store.commit('Delete', (doc) => removeItems(doc, store.selection))
+    // Also for what is locked, to say why it stays.
+    isEnabled: (store) => store.selection.length > 0,
+    run: (store, shell) => {
+      const { doc, selection } = store;
+      if (itemsOf(doc, selection).some(canDelete)) {
+        store.commit('Delete', (doc) => removeItems(doc, selection));
+        return;
+      }
+      const them = selection.length > 1 ? 'them' : 'it';
+      shell.report(`Locked. Unlock ${them} to delete.`, {
+        label: 'Unlock',
+        run: () => unlock(store, selection)
+      });
+    }
+  },
+  toggleLock: {
+    id: 'toggleLock',
+    label: 'Lock or unlock',
+    isEnabled: (store) => store.selection.length > 0,
+    run: (store) => pressLock(store, store.selection)
+  },
+  unlockAll: {
+    id: 'unlockAll',
+    label: 'Unlock all',
+    isEnabled: (store) => store.doc.items.some((item) => item.lock !== 'none'),
+    run: (store) =>
+      store.commit('Unlock all', (doc) =>
+        setLock(
+          doc,
+          doc.items.map((item) => item.id),
+          'none'
+        )
+      )
   },
   selectAll: {
     id: 'selectAll',

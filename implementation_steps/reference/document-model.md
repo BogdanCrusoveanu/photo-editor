@@ -130,6 +130,8 @@ Frame 200 × 200, image 400 × 200:
 Square and Circle resize a frame that is not square, so with `position` such a frame does not take them.
 Check locks in `ops.ts`, not in the interface, so no route around them exists.
 When a selection mixes locked and unlocked items, the action applies to the unlocked ones.
+The lock button (`toggleLock`) gives the unlocked ones `position` first and leaves `all` as it is. Once nothing in the
+selection is unlocked, it unlocks everything.
 
 ## Groups
 

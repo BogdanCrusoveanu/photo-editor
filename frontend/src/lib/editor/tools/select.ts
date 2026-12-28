@@ -25,7 +25,7 @@ import {
   type Shape,
   type Stage
 } from '../render/items.ts';
-import { createMarks, type Marks } from '../render/marks.ts';
+import { createMarks, SHAKE_MS, shakeShift, type Marks } from '../render/marks.ts';
 import {
   createTransformer,
   limitFrame,
@@ -78,6 +78,9 @@ type Gesture =
       centred: boolean;
       changed: boolean;
     };
+
+/** What a menu on the canvas is for: the selection, or the canvas itself where nothing can be selected. */
+export type MenuTarget = 'selection' | 'canvas';
 
 export type SelectToolOptions = {
   stage: Stage;
@@ -143,6 +146,8 @@ export class SelectTool {
   private startDoc: DesignDoc | null = null;
   /** Where the pointer is now, in CSS pixels of the canvas. */
   private pointer: Point = { x: 0, y: 0 };
+  /** The item whose lock shakes, and since when. */
+  private shake: { id: string; since: number } | null = null;
   /** The theme's colours, as the canvas can use them. */
   private colors = { accent: '', onAccent: '' };
 
@@ -326,6 +331,11 @@ export class SelectTool {
     return this.gesture !== null && this.pointerId !== -1;
   }
 
+  /** The item whose lock shakes now, because someone tried to drag it. */
+  get shaking() {
+    return this.shake?.id ?? null;
+  }
+
   /**
    * The button or a finger goes down, at a point of the canvas. The mouse or pen of `pointerId` is
    * then followed here. A finger has none, and whoever knows of it calls `drag` and `release`.
@@ -383,18 +393,18 @@ export class SelectTool {
   }
 
   /**
-   * Selects what a menu at this point is for, and says whether there is anything. A selected item
-   * under the point keeps the others selected with it.
+   * Selects what a menu at this point is for, and says what that is, or `null` if there is no menu
+   * now. A selected item under the point keeps the others selected with it.
    */
-  pick(at: Point): boolean {
+  pick(at: Point): MenuTarget | null {
     const { store } = this;
     // A finger that rests on a handle is about to drag it.
-    if (!this.isOn || this.transformer.isTransforming()) return false;
+    if (!this.isOn || this.transformer.isTransforming()) return null;
     this.cancel();
     const hits = itemsAt(store.doc, this.toDesign(at));
-    if (hits.length === 0) return false;
+    if (hits.length === 0) return 'canvas';
     if (!hits.some((item) => store.selection.includes(item.id))) store.selection = [hits[0]!.id];
-    return true;
+    return 'selection';
   }
 
   /** Two fingers begin to move. If they are on the selection it follows them, and this is true. */
@@ -463,6 +473,9 @@ export class SelectTool {
       const id = hits[0]!.id;
       store.selection = shift ? [...store.selection, id] : [id];
     }
+    // Others that are selected with it can still move.
+    const grabbed = hits.find((item) => store.selection.includes(item.id));
+    if (grabbed && !canTransform(grabbed)) this.shakeLock(grabbed.id);
     const nodes = this.handledNodes();
     if (nodes.length === 0) {
       this.gesture = null;
@@ -479,6 +492,20 @@ export class SelectTool {
         })
       : [];
     this.gesture = { kind: 'move', from, nodes, ghosts, copy: alt, by: { x: 0, y: 0 } };
+  }
+
+  /** Says without words that an item is locked. */
+  private shakeLock(id: string) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const shake = { id, since: performance.now() };
+    this.shake = shake;
+    const step = () => {
+      if (this.listeners.signal.aborted || this.shake !== shake) return;
+      if (performance.now() - shake.since >= SHAKE_MS) this.shake = null;
+      else requestAnimationFrame(step);
+      this.overlay.batchDraw();
+    };
+    step();
   }
 
   private moveNodes(gesture: Extract<Gesture, { kind: 'move' }>, oneAxis: boolean) {
@@ -666,7 +693,7 @@ export class SelectTool {
 
   /** Outlines where the handles show none, locks, the selection rectangle and what is hovered. */
   private marks(): Marks | null {
-    const { store, gesture } = this;
+    const { store, gesture, shake } = this;
     if (store.adjusting !== null) return null;
     const hovered = store.hovered === null ? undefined : this.nodes.get(store.hovered);
     const selected = this.isOn ? this.selectedNodes() : [];
@@ -674,8 +701,10 @@ export class SelectTool {
     const outlineAll = nodes.length > 1 || gesture?.kind === 'move' || gesture?.kind === 'pinch';
     return {
       items: nodes.map((node) => {
-        const locked = itemOf(node).lock !== 'none';
-        return { frame: frameOf(node), outline: outlineAll || locked, locked };
+        const { id, lock } = itemOf(node);
+        const locked = lock !== 'none';
+        const shift = shake?.id === id ? shakeShift(performance.now() - shake.since) : 0;
+        return { frame: frameOf(node), outline: outlineAll || locked, locked, shift };
       }),
       hovered: hovered ? frameOf(hovered) : null,
       marquee: store.live?.kind === 'marquee' ? store.live : null,

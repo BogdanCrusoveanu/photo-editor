@@ -87,7 +87,9 @@ pixels of the canvas. Zoom range 5% to 1600%.
 - `SelectTool` listens to mouse and pen itself. Touches reach it only as gestures, except on the handles, which are Konva's.
 - A double tap on a photo calls `store.adjustPhoto`, if its frame is not empty and the taps left it selected. From then
   on `touched` hands all gestures but the taps of several fingers to `tools/adjustPhoto.ts`.
-- `ItemMenu.svelte` is the menu for a right-click and a long press. New item commands get an entry there.
+- `ItemMenu.svelte` is the menu for a right-click and a long press. New item commands get an entry there. It has other
+  entries where nothing can be selected (`MenuTarget` is `canvas`), and does not open without any.
+- A drag that begins on a locked item shakes the lock in its corner once (`SelectTool.shaking`).
 
 ## Adjusting a photo in its frame
 

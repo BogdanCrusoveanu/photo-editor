@@ -1,28 +1,50 @@
 <script lang="ts">
   // The most used actions, above the selection. It also shows the size or angle during a drag.
 
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
   import Crop from '@lucide/svelte/icons/crop';
   import Expand from '@lucide/svelte/icons/expand';
+  import Lock from '@lucide/svelte/icons/lock';
+  import LockOpen from '@lucide/svelte/icons/lock-open';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import type { Component } from 'svelte';
   import { normalizeAngle, rotatedBounds, uniteBoxes } from '#lib/doc/geometry.ts';
+  import { areLocked } from '#lib/doc/ops.ts';
   import IconButton from '#lib/ui/IconButton.svelte';
-  import { commands, selectedPhoto } from './commands.ts';
+  import Menu from '#lib/ui/Menu.svelte';
+  import {
+    commands,
+    lockChoices,
+    lockLabel,
+    selectedPhoto,
+    type Command,
+    type CommandId,
+    type Shell
+  } from './commands.ts';
   import { barPosition } from './floating.ts';
   import { keysOf } from './shortcuts.ts';
   import { getEditor } from './store.svelte.ts';
 
+  let { shell }: { shell: Shell } = $props();
+
   const store = getEditor();
 
-  const photoActions = [
-    { id: 'adjustPhoto', icon: Crop },
-    { id: 'fillDesign', icon: Expand }
-  ] as const;
-  const anyActions = [
-    { id: 'duplicate', icon: Copy },
-    { id: 'delete', icon: Trash2 }
-  ] as const;
-  const actions = $derived(selectedPhoto(store) ? [...photoActions, ...anyActions] : anyActions);
+  let lockPart = $state<HTMLElement>();
+  /** Whether a lock was chosen since the menu was opened. */
+  let chosen = false;
+  const locks = $derived(
+    lockChoices(store, store.selection, () => {
+      chosen = true;
+    })
+  );
+
+  /** The button of the menu would open it again with the arrow keys, which now are for the item. */
+  function locksClosed(event: Event) {
+    if (!chosen) return;
+    event.preventDefault();
+    lockPart?.querySelector('button')?.focus();
+  }
 
   let width = $state(0);
   let height = $state(0);
@@ -57,6 +79,18 @@
   });
 </script>
 
+{#snippet button(id: CommandId, Icon: Component<{ size?: number }>, label?: string)}
+  {const command: Command = $derived(commands[id])}
+  <IconButton
+    label={label ?? command.label}
+    shortcut={keysOf(id)}
+    disabled={!command.isEnabled(store)}
+    onclick={() => command.run(store, shell)}
+  >
+    <Icon size={16} />
+  </IconButton>
+{/snippet}
+
 <div
   class="pointer-events-none absolute inset-0 overflow-hidden"
   bind:clientWidth={width}
@@ -72,17 +106,28 @@
       bind:offsetWidth={barWidth}
       bind:offsetHeight={barHeight}
     >
-      {#each actions as { id, icon: Icon } (id)}
-        {const command = $derived(commands[id])}
-        <IconButton
-          label={command.label}
-          shortcut={keysOf(id)}
-          disabled={!command.isEnabled(store)}
-          onclick={() => command.run(store)}
+      {#if selectedPhoto(store)}
+        {@render button('adjustPhoto', Crop)}
+        {@render button('fillDesign', Expand)}
+      {/if}
+      <div class="flex" bind:this={lockPart}>
+        {@render button(
+          'toggleLock',
+          areLocked(store.doc, store.selection) ? Lock : LockOpen,
+          lockLabel(store, store.selection)
+        )}
+        <Menu
+          label="Lock choices"
+          class="not-pointer-coarse:!w-5"
+          items={[locks]}
+          onopen={() => (chosen = false)}
+          oncloseautofocus={locksClosed}
         >
-          <Icon size={16} />
-        </IconButton>
-      {/each}
+          {#snippet icon()}<ChevronDown size={12} />{/snippet}
+        </Menu>
+      </div>
+      {@render button('duplicate', Copy)}
+      {@render button('delete', Trash2)}
     </div>
   {/if}
 

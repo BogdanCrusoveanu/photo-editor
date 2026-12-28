@@ -21,6 +21,7 @@ const open = () =>
 const noShell = {} as Shell;
 
 const order = (store: EditorStore) => store.doc.items.map((item) => item.id).join('');
+const locks = (store: EditorStore) => store.doc.items.map((item) => item.lock);
 
 test('every command is listed under its id', () => {
   for (const [key, command] of Object.entries(commands)) expect(command.id).toBe(key);
@@ -37,17 +38,43 @@ test('select all takes what can be selected on the canvas and is visible', () =>
   expect(store.canUndo).toBe(false);
 });
 
-test('delete leaves locked items and is off when only those are selected', () => {
+test('delete leaves locked items', () => {
   const store = open();
-  expect(commands.delete.isEnabled(store)).toBe(false);
-  store.selection = ['b'];
   expect(commands.delete.isEnabled(store)).toBe(false);
   store.selection = ['a', 'b'];
   expect(commands.delete.isEnabled(store)).toBe(true);
-  commands.delete.run(store);
+  commands.delete.run(store, noShell);
   expect(order(store)).toBe('bcd');
   expect(store.selection).toEqual(['b']);
   expect(store.undoLabel).toBe('Delete');
+});
+
+test('delete of only locked items says so and offers to unlock them', () => {
+  const store = open();
+  const report = vi.fn<Shell['report']>();
+  const shell = { report } as unknown as Shell;
+  store.selection = ['b'];
+  expect(commands.delete.isEnabled(store)).toBe(true);
+  commands.delete.run(store, shell);
+  expect(store.canUndo).toBe(false);
+  const [message, action] = report.mock.calls[0]!;
+  expect(message).toBe('Locked. Unlock it to delete.');
+  expect(action!.label).toBe('Unlock');
+  // It is for what was to be deleted, whatever is selected by then.
+  store.selection = ['a'];
+  action!.run();
+  expect(locks(store)).toEqual(['none', 'none', 'none', 'none']);
+  expect(order(store)).toBe('abcd');
+
+  store.undo();
+  store.selection = ['b'];
+  commands.toggleLock.run(store);
+  expect(store.undoLabel).toBe('Unlock');
+
+  store.selection = ['a', 'b'];
+  commands.toggleLock.run(store);
+  commands.delete.run(store, shell);
+  expect(report.mock.calls[1]![0]).toBe('Locked. Unlock them to delete.');
 });
 
 test.each([

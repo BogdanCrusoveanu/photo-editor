@@ -20,6 +20,12 @@ export type ItemPatch = Partial<Omit<PhotoItem, Fixed>> &
   Partial<Omit<ShapeItem, Fixed>> &
   Partial<Omit<TextItem, Fixed>>;
 
+/** The items with these ids, from the back to the front. */
+export function itemsOf(doc: DesignDoc, ids: readonly string[]): Item[] {
+  const wanted = new Set(ids);
+  return doc.items.filter((item) => wanted.has(item.id));
+}
+
 const FIXED = new Set(['id', 'kind', 'lock', 'visible', 'name']);
 const TRANSFORM = new Set(['x', 'y', 'w', 'h', 'rotation']);
 
@@ -143,6 +149,20 @@ export function reorderItems(
 /** Every item can be locked and unlocked, whatever its lock is now. */
 export function setLock(doc: DesignDoc, ids: readonly string[], lock: Lock) {
   return mapItems(doc, ids, (item) => withValues(item, { lock }));
+}
+
+/** Whether there are such items and none of them is free, so that `toggleLock` unlocks them. */
+export function areLocked(doc: DesignDoc, ids: readonly string[]) {
+  const items = itemsOf(doc, ids);
+  return items.length > 0 && items.every((item) => item.lock !== 'none');
+}
+
+/** Locks the free ones in place, and leaves how the others are locked. Unlocks all if none is free. */
+export function toggleLock(doc: DesignDoc, ids: readonly string[]) {
+  if (areLocked(doc, ids)) return setLock(doc, ids, 'none');
+  return mapItems(doc, ids, (item) =>
+    item.lock === 'none' ? withValues(item, { lock: 'position' }) : item
+  );
 }
 
 export function setVisible(doc: DesignDoc, ids: readonly string[], visible: boolean) {

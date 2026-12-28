@@ -5,6 +5,7 @@ import { createDoc, createPhoto, createShape } from '#lib/doc/create.ts';
 import type { Point } from '#lib/doc/geometry.ts';
 import type { Item } from '#lib/doc/types.ts';
 import { EditorStore } from '../store.svelte.ts';
+import type { MenuTarget } from '../tools/select.ts';
 import { StageController } from './StageController.ts';
 import { installFakeDom } from './testStage.ts';
 
@@ -30,11 +31,11 @@ afterEach(() => {
 function setup(...items: Item[]) {
   const { window, container } = installFakeDom();
   const store = new EditorStore(createDoc({ width: 1000, height: 1000, items }));
-  const menus: Point[] = [];
+  const menus: (Point & { of: MenuTarget })[] = [];
   const controller = new StageController(container, {
     store,
     onview: (view) => (store.view = view),
-    onmenu: (at) => menus.push(at),
+    onmenu: (at, of) => menus.push({ ...at, of }),
     urlOf: () => ''
   });
   close = () => controller.destroy();
@@ -282,7 +283,7 @@ describe('a press for 500 ms', () => {
     vi.advanceTimersByTime(499);
     expect(menus).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(menus).toEqual([{ x: 310, y: 305 }]);
+    expect(menus).toEqual([{ x: 310, y: 305, of: 'selection' }]);
     expect(store.selection).toEqual(['a']);
     play([
       [10, 'move', 1, 400, 400],
@@ -291,7 +292,7 @@ describe('a press for 500 ms', () => {
     expect(store.canUndo).toBe(false);
   });
 
-  test('keeps a selection that the item is part of, and does nothing beside everything', () => {
+  test('keeps a selection that the item is part of, also beside everything', () => {
     const { store, play, menus, select } = setup(shape('a', 300, 300), shape('b', 700, 300));
     select('a', 'b');
     play([[0, 'down', 1, 300, 300]]);
@@ -302,7 +303,8 @@ describe('a press for 500 ms', () => {
       [10, 'down', 2, 800, 800]
     ]);
     vi.advanceTimersByTime(500);
-    expect(menus).toHaveLength(1);
+    expect(menus.map((menu) => menu.of)).toEqual(['selection', 'canvas']);
+    expect(store.selection).toEqual(['a', 'b']);
   });
 });
 
@@ -499,11 +501,28 @@ describe('mouse and trackpad', () => {
     const { store, send, menus } = setup(shape('a', 300, 300));
     const at = { clientX: 300, clientY: 300 };
     expect(send('contextmenu', { ...at, pointerType: 'mouse' }).defaultPrevented).toBe(true);
-    expect(menus).toEqual([{ x: 300, y: 300 }]);
+    expect(menus).toEqual([{ x: 300, y: 300, of: 'selection' }]);
     expect(store.selection).toEqual(['a']);
     // Some browsers send it for a long press as well, which has its own way here.
     expect(send('contextmenu', { ...at, pointerType: 'touch' }).defaultPrevented).toBe(true);
     expect(menus).toHaveLength(1);
+  });
+
+  test('a right-click where nothing can be selected is for the canvas', () => {
+    const { store, send, menus, select } = setup(
+      shape('a', 300, 300),
+      shape('locked', 700, 700, { lock: 'all' })
+    );
+    select('a');
+    for (const at of [500, 700]) {
+      send('contextmenu', { clientX: at, clientY: at, pointerType: 'mouse' });
+    }
+    expect(menus.map((menu) => menu.of)).toEqual(['canvas', 'canvas']);
+    expect(store.selection).toEqual(['a']);
+    // With the hand tool nothing on the canvas is selected, so it has no menu.
+    store.tool = 'hand';
+    send('contextmenu', { clientX: 500, clientY: 500, pointerType: 'mouse' });
+    expect(menus).toHaveLength(2);
   });
 
   test('a pinch in Safari zooms at the pointer, but not for fingers on the screen', () => {

@@ -8,13 +8,17 @@
   import Type from '@lucide/svelte/icons/type';
   import { onDestroy, tick } from 'svelte';
   import ShapeDrawing from '#lib/dashboard/ShapeDrawing.svelte';
+  import type { Point } from '#lib/doc/geometry.ts';
   import { NAME_CHARS } from '#lib/doc/names.ts';
-  import { renameItem, setLock, setVisible } from '#lib/doc/ops.ts';
+  import { renameItem, setVisible } from '#lib/doc/ops.ts';
   import type { Fill, Item } from '#lib/doc/types.ts';
   import { thumbnailUrl } from '#lib/library/photos.svelte.ts';
+  import PointMenu from '#lib/ui/PointMenu.svelte';
   import type { PickKeys } from '#lib/ui/sortable.ts';
   import SortableList from '#lib/ui/SortableList.svelte';
+  import { lockChoices, pressLock } from '../commands.ts';
   import { moveLayers, pickLayer } from '../layers.ts';
+  import { formatKeys } from '../shortcuts.ts';
   import { getEditor } from '../store.svelte.ts';
 
   type Props = {
@@ -54,11 +58,32 @@
     store.commit(visible ? 'Hide' : 'Show', (doc) => setVisible(doc, [id], !visible));
   }
 
-  function toggleLock({ id, lock }: Item) {
-    const isFree = lock === 'none';
-    store.commit(isFree ? 'Lock' : 'Unlock', (doc) =>
-      setLock(doc, [id], isFree ? 'position' : 'none')
-    );
+  let lockMenu = $state<PointMenu>();
+  /** The item that the lock menu is for. */
+  let locking = $state<string | null>(null);
+  const locks = $derived(locking === null ? [] : [lockChoices(store, [locking])]);
+
+  /** At a point of the window, or beside the button. */
+  function showLocks({ id }: Item, button: HTMLElement, at?: Point) {
+    const { right, top } = button.getBoundingClientRect();
+    locking = id;
+    lockMenu?.show(at ?? { x: right, y: top });
+  }
+
+  type OnButton<E> = E & { currentTarget: HTMLElement };
+
+  function lockContextMenu(event: OnButton<MouseEvent>, item: Item) {
+    event.preventDefault();
+    const { clientX: x, clientY: y, currentTarget } = event;
+    // The menu key sends this too, and not every browser then says where the button is.
+    showLocks(item, currentTarget, x || y ? { x, y } : undefined);
+  }
+
+  /** Not left to the browser, because on macOS these keys open no menu. */
+  function lockKeydown(event: OnButton<KeyboardEvent>, item: Item) {
+    if (event.key !== 'F10' || !event.shiftKey) return;
+    event.preventDefault();
+    showLocks(item, event.currentTarget);
   }
 
   let renaming = $state<string | null>(null);
@@ -143,6 +168,7 @@
 
 {#snippet actions(item: Item, tabindex: number)}
   {const isFree = $derived(item.lock === 'none')}
+  {const lockName = $derived(isFree ? 'Lock' : 'Unlock')}
   <!-- Not `IconButton`: hundreds of its tooltips would make the panel slow to open. -->
   <div role="gridcell">
     <button
@@ -161,9 +187,11 @@
       type="button"
       class={['ui-button ui-button-ghost ui-icon-button', isFree && 'text-muted']}
       {tabindex}
-      title={isFree ? 'Lock' : 'Unlock'}
-      aria-label="{isFree ? 'Lock' : 'Unlock'} {item.name}"
-      onclick={() => toggleLock(item)}
+      title="{lockName}. Right-click or {formatKeys('Shift+F10')} for more choices."
+      aria-label="{lockName} {item.name}"
+      onclick={() => pressLock(store, [item.id])}
+      oncontextmenu={(event) => lockContextMenu(event, item)}
+      onkeydown={(event) => lockKeydown(event, item)}
     >
       {#if isFree}<LockOpen size={16} />{:else}<Lock size={16} />{/if}
     </button>
@@ -188,6 +216,9 @@
 {:else}
   <p class="mb-2 text-muted">Photos, shapes and text that you add are listed here.</p>
 {/if}
+
+<!-- One for all rows, for the same reason that their buttons have no `IconButton`. -->
+<PointMenu bind:this={lockMenu} label="Lock" items={locks} />
 
 <!-- As far from the edge as the pictures of the rows above. -->
 <button

@@ -292,9 +292,22 @@ describe('the keyboard', () => {
     expect(down('q')).toBe(false);
     store.selection = ['b'];
     expect(down('ArrowRight')).toBe(false);
-    expect(down('Delete')).toBe(false);
     expect(down('Escape')).toBe(true);
     expect(store.selection).toEqual([]);
+  });
+
+  test('Mod+Shift+L locks and unlocks, and Delete says what is locked', () => {
+    const { store, shell, down } = setup();
+    const locks = () => store.doc.items.map((item) => item.lock);
+    const l = { code: 'KeyL', ctrlKey: true, shiftKey: true };
+    expect(down('L', l)).toBe(false);
+    store.selection = ['a', 'b'];
+    expect(down('L', l)).toBe(true);
+    expect(locks()).toEqual(['position', 'position']);
+    expect(down('Delete')).toBe(true);
+    expect(shell.report).toHaveBeenCalledOnce();
+    down('L', l);
+    expect(locks()).toEqual(['none', 'none']);
   });
 
   test('nothing runs behind an open dialog, or for a key that was used already', () => {

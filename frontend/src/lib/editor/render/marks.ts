@@ -6,7 +6,13 @@ import { cornerPoints, type Point, type RotatedBox } from '#lib/doc/geometry.ts'
 
 export type Marks = {
   /** One for each selected item that shows, where its node is now. */
-  items: { frame: RotatedBox; outline: boolean; locked: boolean }[];
+  items: {
+    frame: RotatedBox;
+    outline: boolean;
+    locked: boolean;
+    /** How far its lock is to the side right now, in CSS pixels. */
+    shift: number;
+  }[];
   /** The item that the layers panel points at. */
   hovered: RotatedBox | null;
   marquee: RotatedBox | null;
@@ -14,6 +20,13 @@ export type Marks = {
   /** What is drawn on top of `color`. */
   ink: string;
 };
+
+/** How long a lock shakes, in milliseconds. */
+export const SHAKE_MS = 150;
+
+/** How far to the side a lock is that has been shaking for so long: twice to and fro. */
+export const shakeShift = (elapsed: number) =>
+  elapsed < SHAKE_MS ? 4 * Math.sin((elapsed / SHAKE_MS) * 4 * Math.PI) : 0;
 
 export const createMarks = (read: () => Marks | null) =>
   new Shape({
@@ -35,13 +48,16 @@ function drawMarks(ctx: CanvasRenderingContext2D, marks: Marks, pixel: number) {
     ctx.closePath();
   };
 
-  for (const { frame, outline, locked } of items) {
+  for (const { frame, outline, locked, shift } of items) {
     const corners = cornerPoints(frame);
     if (outline) {
       trace(corners);
       ctx.stroke();
     }
-    if (locked) drawLock(ctx, corners[1], pixel, color, ink);
+    if (locked) {
+      const { x, y } = corners[1];
+      drawLock(ctx, { x: x + shift * pixel, y }, pixel, color, ink);
+    }
   }
 
   if (hovered) {

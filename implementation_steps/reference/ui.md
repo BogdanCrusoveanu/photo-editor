@@ -65,6 +65,8 @@ In `lib/ui/`: `Button`, `IconButton` (needs a label, shows a tooltip with the sh
 (once). Cancel calls `onpreview` with the old value first. Escape cancels, and a `Slider` that goes away commits.
 Show messages with `toasts.show(message, action?)`.
 
+An entry of a menu can be a group of choices with one that is on (`MenuChoices`), each with a line that explains it.
+
 `SortableList` changes nothing itself: `onmove(keys, index)` gives the rows that move and their place among the others, 0 at
 the top. A button in its rows takes the `tabindex` that the `actions` snippet gets, because Tab stops at one row only.
 

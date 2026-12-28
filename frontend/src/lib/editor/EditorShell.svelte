@@ -15,7 +15,7 @@
   import { PhotoLibrary } from '#lib/library/photos.svelte.ts';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
-  import { toasts } from '#lib/ui/toasts.svelte.ts';
+  import { toasts, type ToastData } from '#lib/ui/toasts.svelte.ts';
   import AdjustBar from './AdjustBar.svelte';
   import { PHOTO_DRAG, PhotoAdder } from './addPhotos.svelte.ts';
   import { Autosave } from './autosave.svelte.ts';
@@ -77,15 +77,16 @@
   });
 
   const library = new PhotoLibrary();
-  /** The "Try again" of messages, which means nothing once this design is closed. */
+  /** The buttons of messages, such as "Try again", which mean nothing once this design is closed. */
   const offers = new WeakSet<object>();
+  function report(message: string, action?: ToastData['action']) {
+    if (action) offers.add(action);
+    toasts.show(message, action);
+  }
   const photos = new PhotoAdder(store, {
     middle: () => canvas!.middle(),
     onuploaded: (photo) => library.add(photo),
-    report: (message, action) => {
-      if (action) offers.add(action);
-      toasts.show(message, action);
-    }
+    report
   });
   const shown = $derived(photos.shown);
   onDestroy(() => {
@@ -128,7 +129,7 @@
       photos.addFiles(await pickFiles({ multiple: false }), { kind: 'replace', id }),
     photoSize: (assetId) => canvas?.photoSize(assetId) ?? null,
     middle: () => canvas!.middle(),
-    report: (message) => toasts.show(message)
+    report
   };
   const keyboard = new Keyboard(store, shell);
 
@@ -272,10 +273,10 @@
           bind:this={canvas}
           doc={shown.doc}
           imageOf={photos.imageOf}
-          onmenu={(at) => itemMenu?.show(at)}
+          onmenu={(at, target) => itemMenu?.show(at, target)}
         />
         <UploadRings {photos} arriving={shown.arriving} />
-        <FloatingBar />
+        <FloatingBar {shell} />
         <AdjustBar {shell} />
       </div>
       <ItemMenu bind:this={itemMenu} {shell} />

@@ -85,6 +85,7 @@ function setup(items: Item[], zoom = 1) {
     pointerDown: (at: Point) => send(container, 'pointerdown', at, {}),
     grab: (at: Point) => send(stage.content, 'mousedown', at, {}),
     isPointing: () => tool.isPointing,
+    shaking: () => tool.shaking,
     cancelPointer: (id: number) => send(window, 'pointercancel', { x: 0, y: 0 }, {}, id),
     select: (...ids: string[]) => {
       store.selection = ids;
@@ -214,6 +215,53 @@ describe('moving', () => {
     expect(item('pos')).toMatchObject({ x: 200, y: 200 });
     await click({ x: 500, y: 200 });
     expect(store.selection).toEqual(['behind']);
+  });
+});
+
+describe('the lock of an item that someone tries to drag', () => {
+  const items = () => [box('a', 200, 200), box('locked', 500, 200, { lock: 'position' })];
+
+  test('shakes once for each drag, and not for a click', async () => {
+    const frames: (() => void)[] = [];
+    let now = 0;
+    const { down, move, up, click, shaking } = setup(items());
+    vi.stubGlobal('requestAnimationFrame', (frame: () => void) => frames.push(frame));
+    vi.stubGlobal('performance', { now: () => now });
+    const run = () => frames.splice(0).forEach((frame) => frame());
+    await click({ x: 500, y: 200 });
+    expect(shaking()).toBeNull();
+    await down({ x: 500, y: 200 });
+    await move({ x: 520, y: 200 });
+    expect(shaking()).toBe('locked');
+    now = 100;
+    run();
+    expect(shaking()).toBe('locked');
+    now = 200;
+    run();
+    expect(shaking()).toBeNull();
+    // Still the same drag.
+    await move({ x: 560, y: 200 });
+    expect(shaking()).toBeNull();
+    await up({ x: 560, y: 200 });
+  });
+
+  test('shakes too when others move with the pointer, but not when one of those is dragged', async () => {
+    const { drag, press, select, shaking, shape } = setup(items());
+    select('a', 'locked');
+    await drag({ x: 200, y: 200 }, { x: 230, y: 200 });
+    expect(shaking()).toBeNull();
+    await press('Escape');
+    await drag({ x: 500, y: 200 }, { x: 530, y: 200 });
+    expect(shaking()).toBe('locked');
+    expect(shape('a').x()).toBe(230);
+    expect(shape('locked').x()).toBe(500);
+  });
+
+  test('stays still for who wants less motion', async () => {
+    const { drag, shaking } = setup(items());
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await drag({ x: 500, y: 200 }, { x: 530, y: 200 });
+    expect(shaking()).toBeNull();
   });
 });
 

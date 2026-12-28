@@ -64,6 +64,7 @@ on one that was clicked. After a click the others stay shortcuts, so that the ar
 | Add to the selection, or take out | Mod+Space, Mod+Enter / Mod+click |
 | Reorder | Space on the grip lifts, Up, Down, Home and End move, Space drops, Escape cancels / drag the row |
 | Rename | F2 / double-click |
+| Choose how it is locked | Shift+F10 or the menu key on the lock / right-click on the lock |
 
 While a row is lifted, shortcuts without Mod do nothing. One with Mod works, and ends the move if it changes the list.
 
@@ -80,7 +81,7 @@ A finger drags a row by its grip only, and scrolls the list elsewhere.
 | Drag a side | Resize one side |
 | Drag the round handle | Rotate. Shift snaps to 15° |
 | Double-click a photo | Adjust it inside its frame |
-| Right-click | Menu for the item |
+| Right-click | Menu for the item. Where nothing can be selected: Unlock all, if anything is locked |
 | Two-finger scroll or wheel | Pan. Shift+wheel pans sideways |
 | Pinch or Mod+wheel | Zoom at the pointer |
 | Middle button, or Space, and drag | Pan |
@@ -96,7 +97,7 @@ frame finishes. Touch does the same with one finger, two fingers and a tap.
 | Two fingers on the selected item | Scale and rotate it |
 | Two fingers elsewhere | Zoom and pan |
 | Double tap a photo | Adjust it inside its frame |
-| Press for 500 ms | Item menu |
+| Press for 500 ms | The same menus as a right-click |
 | Two-finger tap / three-finger tap | Undo / redo |
 
 - Two fingers are on the selected item when the middle between them is inside its box, or inside the box around several.
