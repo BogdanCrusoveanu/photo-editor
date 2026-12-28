@@ -76,8 +76,8 @@ A circle is `ellipse` with `w === h`, a square is `rect` with `w === h`. Both us
 ## Rules
 
 - Documents are immutable. An edit returns a new document and reuses every item it did not touch.
-- Edits are pure functions in `lib/doc/ops.ts`, and in `photos.ts` for where photos go: `(doc, ...args) => doc`. If
-  nothing changed, return the same object.
+- Edits are pure functions in `lib/doc/ops.ts`, in `photos.ts` for where photos go, and in
+  `resizeDoc.ts` for the design itself: `(doc, ...args) => doc`. If nothing changed, return the same object.
 - `flipX` and `flipY` mirror the whole item: its shape, fill and photo.
 - Ids come from `crypto.randomUUID()`.
 - Edits round `x`, `y`, `w`, `h` and `rotation` to 0.01.

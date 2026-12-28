@@ -3,7 +3,7 @@
 
   import Link from '@lucide/svelte/icons/link';
   import Unlink from '@lucide/svelte/icons/unlink';
-  import { fromPx, toPx, type Unit } from '#lib/doc/geometry.ts';
+  import { fromPx, toPx } from '#lib/doc/geometry.ts';
   import { canTransform, updateItems } from '#lib/doc/ops.ts';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { fitNumber, parseNumber } from '#lib/ui/number.ts';
@@ -13,7 +13,7 @@
   import { getEditor } from '../store.svelte.ts';
   import { geometryOf, MIN_ITEM_SIDE, parseLength, setPosition, setSize } from './properties.ts';
   import type { SectionProps } from './sections.ts';
-  import { settings, UNITS } from './settings.svelte.ts';
+  import { settings, STEPS, UNITS } from './settings.svelte.ts';
 
   let { items }: SectionProps = $props();
 
@@ -22,9 +22,6 @@
   const free = $derived(items.some(canTransform));
   const geometry = $derived(geometryOf(items, store.live));
   const unit = $derived(settings.unit);
-
-  /** What one step of an arrow key or of a drag on a label is, in each unit. */
-  const STEPS: Record<Unit, number> = { px: 1, cm: 0.01, mm: 0.1, inch: 0.01 };
 
   const step = $derived(toPx(STEPS[unit], unit, store.doc.dpi));
   const format = (px: number) =>

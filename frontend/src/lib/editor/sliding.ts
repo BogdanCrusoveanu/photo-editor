@@ -1,4 +1,4 @@
-// What a slider does to the design.
+// What a slider, or a field that previews while it changes, does to the design.
 
 import type { DesignDoc } from '#lib/doc/types.ts';
 import type { ChangeEvents } from '#lib/ui/gesture.ts';
@@ -9,11 +9,11 @@ import type { EditorStore } from './store.svelte.ts';
  * is open. `edit` always gets the design from before the slider moved. Create it once for each slider,
  * not in the markup: it remembers that design.
  */
-export function sliding(
+export function sliding<T = number>(
   store: EditorStore,
   label: string,
-  edit: (doc: DesignDoc, value: number) => DesignDoc
-): Required<ChangeEvents<number>> {
+  edit: (doc: DesignDoc, value: T) => DesignDoc
+): Required<ChangeEvents<T>> {
   let start: DesignDoc | null = null;
   return {
     onpreview(value) {

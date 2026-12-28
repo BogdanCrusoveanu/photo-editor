@@ -1,8 +1,12 @@
 // How the fields of the properties panel work. One setting for the whole editor, not part of a design.
 
 import type { Unit } from '#lib/doc/geometry.ts';
+import type { ResizeMode } from '#lib/doc/resizeDoc.ts';
 
 export const UNITS: readonly Unit[] = ['px', 'cm', 'mm', 'inch'];
+
+/** What one step of an arrow key or of a drag on a label is, in each unit. */
+export const STEPS: Record<Unit, number> = { px: 1, cm: 0.01, mm: 0.1, inch: 0.01 };
 
 const KEY = 'editor-unit';
 
@@ -20,6 +24,8 @@ class Settings {
   #unit = $state<Unit>(saved());
   /** Whether width and height change together. */
   keepRatio = $state(true);
+  /** What happens to the items when the design gets another size. */
+  resizeMode = $state<ResizeMode>('keep');
 
   get unit() {
     return this.#unit;

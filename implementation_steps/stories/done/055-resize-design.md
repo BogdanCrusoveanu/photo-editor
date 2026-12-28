@@ -18,6 +18,13 @@ Size, shape and background can change at any time without rebuilding the design.
 
 ## Done when
 
-- [ ] Tests: 1000 × 1000 to 500 × 500 with scaling halves everything, and doubling back gives the start values
-- [ ] Rectangle to circle and undo restores size, shape and items exactly
-- [ ] A photo that fills the design still fills it afterwards
+- [x] Tests: 1000 × 1000 to 500 × 500 with scaling halves everything, and doubling back gives the start values
+- [x] Rectangle to circle and undo restores size, shape and items exactly
+- [x] A photo that fills the design still fills it afterwards
+
+## Notes
+
+- The shape buttons moved to `ShapePicker.svelte`, shared with the photo section; `sliding` takes any value type.
+- `StageController` keeps the design's middle in place on screen when its size changes.
+- The undo test is in `editor/resizeDesign.test.ts`, as `lib/doc` may not import the editor.
+- Scale mode also scales the collage gap and padding.

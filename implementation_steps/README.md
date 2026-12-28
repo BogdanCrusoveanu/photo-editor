@@ -112,7 +112,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | [052](stories/done/052-layers-panel.md) | Layers panel | 043 | M | done |
 | [053](stories/done/053-locking.md) | Lock items in place | 052 | S | done |
 | [054](stories/done/054-properties-panel.md) | Exact dimensions and properties | 043 | M | done |
-| [055](stories/todo/055-resize-design.md) | Change the design's size and shape | 054 | M | todo |
+| [055](stories/done/055-resize-design.md) | Change the design's size and shape | 054 | M | done |
 | [056](stories/todo/056-snapping-align.md) | Snapping, alignment, distribution | 043 | L | todo |
 | [057](stories/todo/057-clipboard-duplicate.md) | Copy, cut, paste, duplicate | 045, 050 | M | todo |
 | [058](stories/todo/058-shape-items.md) | Shape items | 054 | M | todo |

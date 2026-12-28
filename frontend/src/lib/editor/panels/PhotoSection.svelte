@@ -1,10 +1,9 @@
 <script lang="ts">
   // The shape of the selected photo or empty frame, and how the photo fits into it.
 
-  import ShapeDrawing from '#lib/dashboard/ShapeDrawing.svelte';
   import { canEdit, canTransform, updateItems } from '#lib/doc/ops.ts';
   import { chooseShape } from '#lib/doc/photos.ts';
-  import { SHAPES, shapeNames, type ShapeChoice, type ShapeId } from '#lib/doc/presets.ts';
+  import { shapeNames, type ShapeChoice, type ShapeId } from '#lib/doc/presets.ts';
   import type { PhotoItem, ShapeSpec } from '#lib/doc/types.ts';
   import Button from '#lib/ui/Button.svelte';
   import Slider from '#lib/ui/Slider.svelte';
@@ -12,6 +11,7 @@
   import { sliding } from '../sliding.ts';
   import { getEditor } from '../store.svelte.ts';
   import type { SectionProps } from './sections.ts';
+  import ShapePicker from './ShapePicker.svelte';
 
   let { items, shell }: SectionProps = $props();
 
@@ -77,22 +77,7 @@
 <div class="flex flex-col gap-4" title={editable ? undefined : 'Locked. Unlock to change it.'}>
   <div role="group" aria-label="Shape">
     <h3 class="ui-label mb-1">Shape</h3>
-    <!-- As wide as their names need: three equal columns are too narrow for the longest one. -->
-    <div class="grid grid-cols-[repeat(3,auto)] gap-1">
-      {#each SHAPES as choice (choice.id)}
-        <Button
-          class="!justify-start !gap-1 !px-1 text-xs aria-pressed:!border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)]"
-          aria-pressed={name === choice.id}
-          disabled={!editable || !fits(choice)}
-          onclick={() => choose(choice)}
-        >
-          <span class="size-4 shrink-0">
-            <ShapeDrawing shape={choice.shape} width={choice.oneSide ? 12 : 16} height={12} />
-          </span>
-          {choice.label}
-        </Button>
-      {/each}
-    </div>
+    <ShapePicker value={name} disabled={(choice) => !editable || !fits(choice)} onchoose={choose} />
 
     <div class="mt-2 flex flex-col gap-2">
       <!-- New ones for another frame, so that no slide goes on in it. -->

@@ -167,8 +167,14 @@ export class StageController {
     this.doc = doc;
     syncItems(this.group, this.nodes, previous, doc, this.images, 1);
     this.stage.batchDraw();
-    if (this.view) this.changeView(this.view);
-    else this.fit();
+    if (!this.view) this.fit();
+    else {
+      // The middle of a design that gets another size stays where it is on screen.
+      const { zoom, x, y } = this.view;
+      const dx = previous ? ((previous.width - doc.width) * zoom) / 2 : 0;
+      const dy = previous ? ((previous.height - doc.height) * zoom) / 2 : 0;
+      this.changeView(dx || dy ? { zoom, x: x + dx, y: y + dy } : this.view);
+    }
     this.refreshSelection();
   }
 
