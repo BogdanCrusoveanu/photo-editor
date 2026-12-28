@@ -184,6 +184,11 @@ export class SelectTool {
     this.overlay.batchDraw();
   }
 
+  /** Draws the marks again, for a change that the handles do not follow. */
+  redraw() {
+    this.overlay.batchDraw();
+  }
+
   /** Puts back what a drag has changed so far. */
   cancel() {
     const { gesture } = this;
@@ -659,17 +664,20 @@ export class SelectTool {
     });
   }
 
-  /** Outlines where the handles do not show one, locks and the selection rectangle. */
+  /** Outlines where the handles show none, locks, the selection rectangle and what is hovered. */
   private marks(): Marks | null {
     const { store, gesture } = this;
-    if (!this.isOn) return null;
-    const nodes = this.selectedNodes().filter((node) => itemOf(node).visible);
+    if (store.adjusting !== null) return null;
+    const hovered = store.hovered === null ? undefined : this.nodes.get(store.hovered);
+    const selected = this.isOn ? this.selectedNodes() : [];
+    const nodes = selected.filter((node) => itemOf(node).visible);
     const outlineAll = nodes.length > 1 || gesture?.kind === 'move' || gesture?.kind === 'pinch';
     return {
       items: nodes.map((node) => {
         const locked = itemOf(node).lock !== 'none';
         return { frame: frameOf(node), outline: outlineAll || locked, locked };
       }),
+      hovered: hovered ? frameOf(hovered) : null,
       marquee: store.live?.kind === 'marquee' ? store.live : null,
       color: this.colors.accent,
       ink: this.colors.onAccent

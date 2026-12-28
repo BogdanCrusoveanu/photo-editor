@@ -50,6 +50,25 @@ Rules:
   its frame, where it cancels all of the adjusting.
 - Do not use Mod+N, Mod+T, Mod+W or Mod+L: browsers keep them.
 
+## Layers panel
+
+Tab goes to one row: its grip, name, eye and lock. These keys work on a row that was reached with the keyboard, and F2 also
+on one that was clicked. After a click the others stay shortcuts, so that the arrows move the item.
+
+| Action | Keys, or mouse |
+|---|---|
+| Other row / first or last row | Up, Down / Home, End |
+| Along the row | Left, Right |
+| Select this one only | Space or Enter on the name / click |
+| Select a range | Shift+Space, Shift+Up, Shift+Down / Shift+click |
+| Add to the selection, or take out | Mod+Space, Mod+Enter / Mod+click |
+| Reorder | Space on the grip lifts, Up, Down, Home and End move, Space drops, Escape cancels / drag the row |
+| Rename | F2 / double-click |
+
+While a row is lifted, shortcuts without Mod do nothing. One with Mod works, and ends the move if it changes the list.
+
+A finger drags a row by its grip only, and scrolls the list elsewhere.
+
 ## Mouse and trackpad
 
 | Gesture | Result |

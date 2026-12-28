@@ -1,6 +1,7 @@
 // Runtime checks for the types in `types.ts`, used on every document that comes from outside.
 
 import { z } from 'zod';
+import { cutName } from './names.ts';
 import { DOC_VERSION, type DesignDoc } from './types.ts';
 
 const color = z.string().regex(/^#([0-9a-f]{6}|[0-9a-f]{8})$/i);
@@ -29,7 +30,8 @@ const shadow = z.object({ x: z.number(), y: z.number(), blur: length, color }).n
 
 const base = {
   id: z.string().min(1),
-  name: z.string(),
+  // Cut and not refused, because a long name is no reason to keep a design closed.
+  name: z.string().transform(cutName),
   x: z.number(),
   y: z.number(),
   w: z.number().min(4),

@@ -30,6 +30,8 @@ export class EditorStore {
   view = $state.raw({ zoom: 1, x: 0, y: 0 });
   /** Set only during a drag on the canvas. */
   live = $state.raw<Live | null>(null);
+  /** The item that the layers panel points at, which the canvas outlines. */
+  hovered = $state<string | null>(null);
 
   private readonly history: History;
   /** What the history offers, copied here because `History` itself is not reactive. */
@@ -182,6 +184,7 @@ export class EditorStore {
     this.doc = doc;
     this.selection = kept.length === selection.length ? selection : kept;
     if (this.mode.kind !== 'normal' && !has(this.mode.id)) this.mode = { kind: 'normal' };
+    if (this.hovered !== null && !has(this.hovered)) this.hovered = null;
   }
 
   private publish() {

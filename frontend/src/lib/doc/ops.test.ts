@@ -156,6 +156,16 @@ describe('edits', () => {
     expect(item(after, 'a')).toMatchObject({ w: 4, h: 4, rotation: -90, opacity: 1 });
   });
 
+  test('cuts a long name', () => {
+    const named = (name: string) => item(renameItem(doc, 'a', name), 'a').name;
+    expect(named(` ${'x'.repeat(120)} `)).toBe('x'.repeat(120));
+    expect(named('x'.repeat(121))).toBe('x'.repeat(120));
+    expect(named(`${'x'.repeat(119)} yz`)).toBe('x'.repeat(119));
+    // As on the server, an emoji is one character.
+    expect(named('🌲'.repeat(120))).toBe('🌲'.repeat(120));
+    expect(named('🌲'.repeat(121))).toBe('🌲'.repeat(120));
+  });
+
   test('keeps text numbers inside their limits', () => {
     const after = updateItems(doc, ['c'], { size: 0, weight: 5000, lineHeight: 0 });
     expect(item(after, 'c')).toMatchObject({ size: 4, weight: 900, lineHeight: 1.2 });

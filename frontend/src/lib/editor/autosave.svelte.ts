@@ -4,6 +4,7 @@ import { ApiError, get, put } from '#lib/api/client.ts';
 import type { Design } from '#lib/api/generated/Design.ts';
 import type { DesignSummary } from '#lib/api/generated/DesignSummary.ts';
 import { createDesign } from '#lib/dashboard/designs.svelte.ts';
+import { NAME_CHARS } from '#lib/doc/names.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
 import { designPath, openDesign, type Opened } from './open.ts';
 import type { EditorStore } from './store.svelte.ts';
@@ -18,7 +19,6 @@ const QUIET_MS = 1500;
 const LONGEST_MS = 10_000;
 const FIRST_RETRY_MS = 2000;
 const LONGEST_RETRY_MS = 60_000;
-const NAME_CHARS = 120;
 
 export class Autosave {
   state = $state.raw<SaveState>('saved');

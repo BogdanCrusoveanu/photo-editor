@@ -65,6 +65,11 @@ describe('parseDoc', () => {
     expect(problem({ ...createDoc(), version }).message).not.toMatch(/newer version/);
   });
 
+  test('cuts a long name', () => {
+    const doc = createDoc({ items: [createShape({ name: 'x'.repeat(500) })] });
+    expect(parseDoc(doc).items[0]!.name).toBe('x'.repeat(120));
+  });
+
   test('refuses an empty cell id', () => {
     const doc = createDoc({ items: [createPhoto({ cell: '' })] });
     expect(problem(doc).field).toBe('items.0.cell');

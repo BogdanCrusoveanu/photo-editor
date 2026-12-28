@@ -2,7 +2,8 @@
   // The frame of the editor around the canvas. One for each open design.
 
   import X from '@lucide/svelte/icons/x';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { MediaQuery } from 'svelte/reactivity';
   import { beforeNavigate, goto } from '$app/navigation';
   import type { Design } from '#lib/api/generated/Design.ts';
@@ -25,6 +26,7 @@
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
+  import LayersPanel from './panels/LayersPanel.svelte';
   import PhotoSection from './panels/PhotoSection.svelte';
   import PhotosPanel from './panels/PhotosPanel.svelte';
   import { isDialogOpen, Keyboard } from './shortcuts.ts';
@@ -170,28 +172,36 @@
     if (store.adjusting !== null) panels.sheet = null;
   });
 
+  const buttonOf = (panel: Panel | null) =>
+    document.querySelector<HTMLElement>(`[data-panel="${panel}"]`);
+
   /** The focus goes back to the button that opens the sheet, not to nowhere. */
   function closeSheet() {
-    const button = document.querySelector<HTMLElement>(`[data-panel="${panels.sheet}"]`);
+    const button = buttonOf(panels.sheet);
     panels.sheet = null;
     button?.focus();
   }
 
+  /** The properties are those of the design when nothing is selected. */
+  async function showDesign() {
+    store.selection = [];
+    // On a wide screen they are always there.
+    if (!narrow) return;
+    panels.sheet = 'properties';
+    await tick();
+    buttonOf('properties')?.focus();
+  }
+
   /** Escape closes the sheet while the focus is in it. */
   function escapable(sheet: HTMLElement) {
-    const listeners = new AbortController();
-    sheet.addEventListener(
-      'keydown',
-      (event) => {
-        // Escape can belong to something inside, or to an input method that is composing.
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-        // It closes the sheet alone, and the selection stays.
-        event.preventDefault();
-        closeSheet();
-      },
-      { signal: listeners.signal }
-    );
-    return () => listeners.abort();
+    // Not `addEventListener`, which would hear of the key before the handlers of what is inside.
+    return on(sheet, 'keydown', (event) => {
+      // Escape can belong to something inside, or to an input method that is composing.
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      // It closes the sheet alone, and the selection stays.
+      event.preventDefault();
+      closeSheet();
+    });
   }
 </script>
 
@@ -225,6 +235,8 @@
     {/if}
   {:else if panel === 'photos'}
     <PhotosPanel {library} {photos} {autosave} {shell} />
+  {:else if panel === 'layers'}
+    <LayersPanel onbackground={showDesign} />
   {:else}
     <p class="text-muted">Nothing here yet.</p>
   {/if}

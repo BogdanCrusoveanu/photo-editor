@@ -11,6 +11,7 @@ tool = $state<'select' | 'hand' | 'text' | 'shape'>('select');
 mode = $state.raw<{ kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { kind: 'editText'; id: string }>({ kind: 'normal' });
 view = $state.raw({ zoom: 1, x: 0, y: 0 });   // not part of undo
 live = $state.raw<Live | null>(null);         // only during a drag or pinch: kind, x, y, w, h, rotation, pointer
+hovered = $state<string | null>(null);        // the item that the layers panel points at, outlined on the canvas
 
 commit(label, edit: (doc) => doc, opts?: { coalesce?: string }): void
 begin(label?): void;  preview(edit): void;  end(label): void;  cancel(): void     // plus isChanging, in between

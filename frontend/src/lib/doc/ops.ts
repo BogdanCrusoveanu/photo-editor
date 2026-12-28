@@ -2,6 +2,7 @@
 // the same document when nothing changed. Locks are checked here, see `document-model.md § Lock rules`.
 
 import { normalizeAngle } from './geometry.ts';
+import { cutName } from './names.ts';
 import type { DesignDoc, Item, Lock, PhotoItem, ShapeItem, TextItem } from './types.ts';
 
 export const canSelectOnCanvas = (item: Item) => item.lock !== 'all';
@@ -148,10 +149,10 @@ export function setVisible(doc: DesignDoc, ids: readonly string[], visible: bool
   return mapItems(doc, ids, (item) => withValues(item, { visible }));
 }
 
-/** An empty name is ignored. */
+/** An empty name is ignored, and a long one is cut. */
 export function renameItem(doc: DesignDoc, id: string, name: string) {
-  const trimmed = name.trim();
-  return trimmed ? mapItems(doc, [id], (item) => withValues(item, { name: trimmed })) : doc;
+  const kept = cutName(name.trim());
+  return kept ? mapItems(doc, [id], (item) => withValues(item, { name: kept })) : doc;
 }
 
 function mapItems(doc: DesignDoc, ids: readonly string[], change: (item: Item) => Item) {

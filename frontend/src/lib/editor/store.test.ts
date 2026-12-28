@@ -180,6 +180,17 @@ describe('selection', () => {
     expect(store.selection).toEqual(['c']);
   });
 
+  test('what the layers panel points at is forgotten when it goes away', () => {
+    const store = new EditorStore(sample());
+    store.hovered = 'a';
+    store.commit('Move', move(10));
+    expect(store.hovered).toBe('a');
+    store.commit('Delete', (doc) => removeItems(doc, ['a']));
+    expect(store.hovered).toBe(null);
+    store.undo();
+    expect(store.hovered).toBe(null);
+  });
+
   test('view and tool are not part of undo', () => {
     const store = new EditorStore(sample());
     store.commit('Move', move(10));

@@ -20,6 +20,16 @@ Users see all items in stacking order and can reorder, rename, hide, lock and se
 
 ## Done when
 
-- [ ] Reordering changes what covers what on the canvas, in one undo entry
-- [ ] Items with lock `all` can be selected here and unlocked
-- [ ] Works with the keyboard alone and stays quick with 300 items
+- [x] Reordering changes what covers what on the canvas, in one undo entry
+- [x] Items with lock `all` can be selected here and unlocked
+- [x] Works with the keyboard alone and stays quick with 300 items
+
+## Notes
+
+- Also new: `lib/ui/sortable.ts` and `lib/editor/layers.ts`, the parts with tests. Touched: `store` (`hovered`), `select`,
+  `marks`, `StageController`, `Canvas`, `EditorShell`. The keys in the list are in `shortcuts.md § Layers panel`.
+- The lock button switches between `none` and `position`, and unlocks `all`. The menu with the three choices is story 053.
+- A layer name has at most 120 characters, like the names on the server. `doc/names.ts` cuts longer ones, also when a design
+  is opened.
+- Escape in a sheet closed the sheet before a field or slider in it could use the key. Fixed in `EditorShell`.
+- Tried by hand in Chrome only, with emulated touch. Firefox, Safari and a real screen reader are not tried.

@@ -7,6 +7,8 @@ import { cornerPoints, type Point, type RotatedBox } from '#lib/doc/geometry.ts'
 export type Marks = {
   /** One for each selected item that shows, where its node is now. */
   items: { frame: RotatedBox; outline: boolean; locked: boolean }[];
+  /** The item that the layers panel points at. */
+  hovered: RotatedBox | null;
   marquee: RotatedBox | null;
   color: string;
   /** What is drawn on top of `color`. */
@@ -23,7 +25,7 @@ export const createMarks = (read: () => Marks | null) =>
   });
 
 function drawMarks(ctx: CanvasRenderingContext2D, marks: Marks, pixel: number) {
-  const { items, marquee, color, ink } = marks;
+  const { items, hovered, marquee, color, ink } = marks;
   ctx.lineWidth = pixel;
   ctx.strokeStyle = color;
 
@@ -40,6 +42,14 @@ function drawMarks(ctx: CanvasRenderingContext2D, marks: Marks, pixel: number) {
       ctx.stroke();
     }
     if (locked) drawLock(ctx, corners[1], pixel, color, ink);
+  }
+
+  if (hovered) {
+    // Thicker, so that it also shows on what is selected.
+    ctx.lineWidth = 2 * pixel;
+    trace(cornerPoints(hovered));
+    ctx.stroke();
+    ctx.lineWidth = pixel;
   }
 
   if (!marquee) return;

@@ -25,7 +25,8 @@ export type Shadow = { x: number; y: number; blur: number; color: string };
 export type Lock = 'none' | 'position' | 'all';
 
 interface ItemBase {
-  id: string; name: string;
+  id: string;
+  name: string;                                       // at most 120 characters, a longer one is cut
   x: number; y: number;                               // CENTRE of the item, in design pixels
   w: number; h: number;                               // size before rotation, at least 4
   rotation: number;                                   // degrees clockwise, -180 < r <= 180

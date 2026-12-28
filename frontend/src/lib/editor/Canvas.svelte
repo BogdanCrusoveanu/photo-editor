@@ -77,6 +77,10 @@
     void [store.selection, store.tool, store.mode];
     untrack(() => controller?.refreshSelection());
   });
+  $effect(() => {
+    void store.hovered;
+    untrack(() => controller?.refreshHover());
+  });
 </script>
 
 <!-- A finger or a trackpad over the canvas must not zoom the page or go back a page. What it does

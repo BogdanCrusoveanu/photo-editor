@@ -176,6 +176,11 @@ export class StageController {
     this.select.refresh();
   }
 
+  /** The layers panel points at another item. */
+  refreshHover() {
+    this.select.redraw();
+  }
+
   /** The view as the editor has it. Ignored before the design has been fitted. */
   setView(view: View) {
     if (this.view && view !== this.view) this.changeView(view);
