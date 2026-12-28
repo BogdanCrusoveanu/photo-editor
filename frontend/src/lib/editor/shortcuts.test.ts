@@ -66,6 +66,7 @@ describe('the table', () => {
     };
     for (const shortcut of all) {
       for (const keys of shortcut.keys) {
+        const reached = shortcut.native ? null : shortcut;
         const parts = keys.split('+');
         const name = parts.at(-1)!;
         const press = {
@@ -74,8 +75,8 @@ describe('the table', () => {
           shiftKey: parts.includes('Shift')
         };
         const mod = parts.includes('Mod');
-        expect(matchShortcut(event({ ...press, ctrlKey: mod }), 'other')).toBe(shortcut);
-        expect(matchShortcut(event({ ...press, metaKey: mod }), 'mac')).toBe(shortcut);
+        expect(matchShortcut(event({ ...press, ctrlKey: mod }), 'other')).toBe(reached);
+        expect(matchShortcut(event({ ...press, metaKey: mod }), 'mac')).toBe(reached);
       }
     }
   });
@@ -237,6 +238,7 @@ describe('the keyboard', () => {
       showShortcuts: vi.fn(),
       addPhotos: vi.fn(),
       replacePhoto: vi.fn(),
+      clipboard: vi.fn(),
       photoSize: vi.fn(),
       middle: vi.fn(),
       report: vi.fn()

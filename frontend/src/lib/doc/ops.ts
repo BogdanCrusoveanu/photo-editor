@@ -48,13 +48,36 @@ export function removeItems(doc: DesignDoc, ids: readonly string[]): DesignDoc {
 export function duplicateItems(
   doc: DesignDoc,
   ids: readonly string[],
-  place: (item: Item) => Partial<Pick<Item, 'x' | 'y'>>
+  place: Place
 ): { doc: DesignDoc; ids: string[] } {
   const wanted = new Set(ids);
   const originals = doc.items.filter((item) => wanted.has(item.id));
   if (originals.length === 0) return { doc, ids: [] };
+  const copies = copiesOf(originals, place);
+  // The members of a group stay next to each other.
+  const top = originals.at(-1)!;
+  const above =
+    top.groupId === null
+      ? doc.items.indexOf(top) + 1
+      : doc.items.findLastIndex((item) => item.groupId === top.groupId) + 1;
+  return { doc: addItems(doc, copies, above), ids: copies.map((copy) => copy.id) };
+}
+
+/** Adds copies of items, which need not be of this design, on top of everything. */
+export function pasteItems(
+  doc: DesignDoc,
+  items: readonly Item[],
+  place: Place
+): { doc: DesignDoc; ids: string[] } {
+  const copies = copiesOf(items, place);
+  return { doc: addItems(doc, copies), ids: copies.map((copy) => copy.id) };
+}
+
+type Place = (item: Item) => Partial<Pick<Item, 'x' | 'y'>>;
+
+function copiesOf(originals: readonly Item[], place: Place): Item[] {
   const groups = new Map<string, string | null>();
-  const copies = originals.map((item): Item => {
+  return originals.map((item): Item => {
     let { groupId } = item;
     if (groupId !== null) {
       if (!groups.has(groupId)) {
@@ -69,13 +92,6 @@ export function duplicateItems(
     if (copy.kind === 'photo') copy.cell = null;
     return copy;
   });
-  // The members of a group stay next to each other.
-  const top = originals.at(-1)!;
-  const above =
-    top.groupId === null
-      ? doc.items.indexOf(top) + 1
-      : doc.items.findLastIndex((item) => item.groupId === top.groupId) + 1;
-  return { doc: addItems(doc, copies, above), ids: copies.map((copy) => copy.id) };
 }
 
 /** Changes content, look or geometry. Each item takes the part of the patch that its lock allows. */

@@ -21,7 +21,13 @@ Items can be copied within a design and to another design, and paste does the ri
 
 ## Done when
 
-- [ ] Copy in one tab and paste in another design works in Chrome, Firefox and, if available, Safari
-- [ ] Copy an item, then take a screenshot, then paste: the screenshot is pasted
-- [ ] Mod+C with text selected in a field copies the text, not the item
-- [ ] Each paste is one undo entry
+- [x] Copy in one tab and paste in another design works in Chrome, Firefox and, if available, Safari
+- [x] Copy an item, then take a screenshot, then paste: the screenshot is pasted
+- [x] Mod+C with text selected in a field copies the text, not the item
+- [x] Each paste is one undo entry
+
+## Notes
+
+- Menus have Cut and Copy but no Paste: a page cannot start a paste that reads our own clipboard type.
+- Duplicate repeats the offset of the last duplicate, also after its copy was moved. Alt-drag does not set it.
+- Tried in Chromium and Firefox. Safari was not available. Headless Firefox drops custom types: test headed (090).

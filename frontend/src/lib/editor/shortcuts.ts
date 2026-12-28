@@ -14,6 +14,8 @@ export interface Shortcut {
   repeats?: true;
   /** For a tool: it is chosen only until the key is released. */
   hold?: true;
+  /** The browser acts on the keys itself, so they are only listed here. */
+  native?: true;
 }
 
 export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortcut[] }[] = [
@@ -24,6 +26,9 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
       { command: 'redo', keys: ['Mod+Shift+Z', 'Mod+Y'], repeats: true },
       { command: 'addPhotos', keys: ['P'] },
       { command: 'adjustPhoto', keys: ['Enter'] },
+      { command: 'copy', keys: ['Mod+C'], native: true },
+      { command: 'cut', keys: ['Mod+X'], native: true },
+      { command: 'paste', keys: ['Mod+V'], native: true },
       { command: 'duplicate', keys: ['Mod+D'] },
       { command: 'delete', keys: ['Delete', 'Backspace'] },
       { command: 'selectAll', keys: ['Mod+A'] },
@@ -76,7 +81,11 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
 ];
 
 const all = shortcutGroups.flatMap((group) => group.shortcuts);
-const byKeys = new Map(all.flatMap((shortcut) => shortcut.keys.map((keys) => [keys, shortcut])));
+const byKeys = new Map(
+  all
+    .filter((shortcut) => !shortcut.native)
+    .flatMap((shortcut) => shortcut.keys.map((keys) => [keys, shortcut]))
+);
 
 /** What an open dialog, menu or list does with the keys is its own business. */
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
@@ -85,6 +94,15 @@ const FIELD =
   'input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 /** A closed list of choices goes to the choice whose name is typed. */
 const CHOICES = '[role="combobox"]';
+
+function closestTo(target: EventTarget | null, selector: string) {
+  const node = target as (Partial<Element> & { parentElement?: Element | null }) | null;
+  // The clipboard events can aim at a text, which has no `closest` of its own.
+  return !!(node?.closest ? node : node?.parentElement)?.closest?.(selector);
+}
+
+/** Whether the user types there. */
+export const isInField = (target: EventTarget | null) => closestTo(target, FIELD);
 
 /** Shift is only how these are typed on some keyboards, so it does not count. */
 const SIGNS = new Set(['=', '-', '?']);
@@ -102,10 +120,9 @@ export function matchShortcut(event: KeyPress, platform: Platform): Shortcut | n
   // Ctrl and Alt together are AltGr, which types characters.
   if (event.isComposing || event.altKey || other) return null;
 
-  const target = event.target as Partial<Element> | null;
-  const isIn = (selector: string) => !!target?.closest?.(selector);
+  const isIn = (selector: string) => closestTo(event.target, selector);
   if (isIn(LAYER)) return null;
-  if (key !== 'Escape' && isIn(FIELD)) return null;
+  if (key !== 'Escape' && isInField(event.target)) return null;
   if (!mod && key.length === 1 && isIn(CHOICES)) return null;
 
   for (const name of keyNames(event)) {

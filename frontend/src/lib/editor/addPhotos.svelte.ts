@@ -185,7 +185,7 @@ export class PhotoAdder {
     batch.photos = photos;
 
     const { arrived, failed } = await this.#receive(batch);
-    if (arrived.length > 0) await this.#untilFree();
+    if (arrived.length > 0) await this.untilFree();
     if (isWanted()) {
       for (const { asset, image } of arrived) this.#images.set(asset.id, image);
       // Together, so that no moment shows the photos twice or not at all.
@@ -218,6 +218,11 @@ export class PhotoAdder {
   forget(assetId: string) {
     this.#gone.add(assetId);
     this.#images.delete(assetId);
+  }
+
+  /** Whether the photo was deleted for good, as far as `forget` was told. */
+  isGone(assetId: string) {
+    return this.#gone.has(assetId);
   }
 
   /** To be called when a drag on the canvas or another open change has ended. */
@@ -268,8 +273,8 @@ export class PhotoAdder {
     return { arrived: arrived.filter((photo) => photo !== null), failed };
   }
 
-  /** An edit in the middle of a drag would end the drag. */
-  async #untilFree() {
+  /** An edit in the middle of a drag would end the drag, so what arrives waits for it. */
+  async untilFree() {
     while (this.#store.isChanging || this.#store.live) {
       await new Promise<void>((resolve) => this.#held.push(resolve));
     }

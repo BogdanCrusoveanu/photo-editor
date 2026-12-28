@@ -6,6 +6,7 @@
   import { on } from 'svelte/events';
   import { MediaQuery } from 'svelte/reactivity';
   import { beforeNavigate, goto } from '$app/navigation';
+  import { ApiError, get } from '#lib/api/client.ts';
   import type { Design } from '#lib/api/generated/Design.ts';
   import { APP_NAME } from '#lib/app.ts';
   import type { DesignDoc } from '#lib/doc/types.ts';
@@ -20,6 +21,7 @@
   import { PHOTO_DRAG, PhotoAdder } from './addPhotos.svelte.ts';
   import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
+  import { ItemClipboard } from './clipboard.ts';
   import type { Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
@@ -97,8 +99,34 @@
     if (!store.isChanging && !store.live) untrack(() => photos.release());
   });
 
+  // svelte-ignore state_referenced_locally
+  const items = new ItemClipboard(store, {
+    designId: design.id,
+    report,
+    hasPhoto: async (id) => {
+      try {
+        await get(`/api/assets/${encodeURIComponent(id)}`);
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'NOT_FOUND') return false;
+        throw error;
+      }
+    },
+    isGone: (id) => photos.isGone(id),
+    untilFree: () => photos.untilFree()
+  });
+  onDestroy(() => items.close());
+
+  function oncopy(event: ClipboardEvent) {
+    if (!isDialogOpen()) items.copy(event);
+  }
+
+  function oncut(event: ClipboardEvent) {
+    if (!isDialogOpen()) items.cut(event);
+  }
+
   function onpaste(event: ClipboardEvent) {
-    if (isDialogOpen()) return;
+    if (isDialogOpen() || items.paste(event)) return;
     const { files, problem } = readClipboard(event);
     if (files.length > 0 || problem) event.preventDefault();
     if (problem) toasts.show(problem);
@@ -124,6 +152,11 @@
     fit: () => canvas?.fit(),
     save: () => autosave.saveNow(),
     showShortcuts: () => (helpOpen = true),
+    clipboard: (action) => {
+      // Text that is selected on the page would be copied instead.
+      getSelection()?.removeAllRanges();
+      document.execCommand(action);
+    },
     addPhotos: async () => photos.addFiles(await pickFiles()),
     replacePhoto: async (id) =>
       photos.addFiles(await pickFiles({ multiple: false }), { kind: 'replace', id }),
@@ -216,6 +249,8 @@
   onfocusin={keyboard.focus}
   onpointerdown={keyboard.press}
   onblur={keyboard.release}
+  {oncopy}
+  {oncut}
   {onpaste}
 />
 

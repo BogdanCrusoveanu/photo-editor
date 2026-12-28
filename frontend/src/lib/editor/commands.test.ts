@@ -291,6 +291,7 @@ test('zoom, fit, save and help are asked of the editor around the store', () => 
     showShortcuts: vi.fn(),
     addPhotos: vi.fn(),
     replacePhoto: vi.fn(),
+    clipboard: vi.fn(),
     photoSize: vi.fn(),
     middle: vi.fn(),
     report: vi.fn()

@@ -114,7 +114,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | [054](stories/done/054-properties-panel.md) | Exact dimensions and properties | 043 | M | done |
 | [055](stories/done/055-resize-design.md) | Change the design's size and shape | 054 | M | done |
 | [056](stories/done/056-snapping-align.md) | Snapping, alignment, distribution | 043 | L | done |
-| [057](stories/todo/057-clipboard-duplicate.md) | Copy, cut, paste, duplicate | 045, 050 | M | todo |
+| [057](stories/done/057-clipboard-duplicate.md) | Copy, cut, paste, duplicate | 045, 050 | M | done |
 | [058](stories/todo/058-shape-items.md) | Shape items | 054 | M | todo |
 | [059](stories/todo/059-collage-layouts.md) | Collage layouts | 051, 053 | L | todo |
 | [060](stories/todo/060-text-items.md) | Text: font, colour, size, thickness | 054 | L | todo |

@@ -44,6 +44,8 @@
     ...(selectedPhoto(store)
       ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
       : []),
+    entry('cut'),
+    entry('copy'),
     entry('duplicate'),
     'separator',
     entry('toFront'),

@@ -88,6 +88,18 @@ const text = z.object({
   shadow
 });
 
+export const itemsSchema = z
+  .array(z.discriminatedUnion('kind', [photo, shapeItem, text]))
+  .superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach(({ id }, i) => {
+      if (seen.has(id)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'id'], message: 'Two items have the same id.' });
+      }
+      seen.add(id);
+    });
+  });
+
 export const designSchema = z.object({
   version: z.literal(DOC_VERSION),
   width: side,
@@ -97,17 +109,7 @@ export const designSchema = z.object({
   lockRatio: z.boolean(),
   background: fill,
   collage: z.object({ layoutId: z.string().min(1), gap: length, padding: length }).nullable(),
-  items: z
-    .array(z.discriminatedUnion('kind', [photo, shapeItem, text]))
-    .superRefine((items, ctx) => {
-      const seen = new Set<string>();
-      items.forEach(({ id }, i) => {
-        if (seen.has(id)) {
-          ctx.addIssue({ code: 'custom', path: [i, 'id'], message: 'Two items have the same id.' });
-        }
-        seen.add(id);
-      });
-    })
+  items: itemsSchema
 });
 
 export class DocError extends Error {

@@ -8,6 +8,7 @@ import {
   canSelectOnCanvas,
   canTransform,
   duplicateItems,
+  pasteItems,
   moveItems,
   removeItems,
   renameItem,
@@ -274,6 +275,16 @@ describe('gestures', () => {
     expect(items[2]!.groupId).toBe(items[3]!.groupId);
     expect(items[2]!.groupId).not.toBe('g');
     expect(duplicateItems(doc, [], () => ({})).doc).toBe(doc);
+  });
+
+  test('pastes items of another design on top, in a group of their own', () => {
+    const doc = createDoc({ items: [createShape()] });
+    const copied = [createShape({ groupId: 'g' }), createShape({ groupId: 'g', lock: 'all' })];
+    const result = pasteItems(doc, copied, () => ({ x: 7 }));
+    const [, first, second] = result.doc.items;
+    expect(result.ids).toEqual([first!.id, second!.id]);
+    expect(second).toMatchObject({ x: 7, lock: 'none', groupId: first!.groupId });
+    expect(first!.groupId).not.toBe('g');
   });
 
   test('a copy of one group member is in no group, and does not split the group', () => {

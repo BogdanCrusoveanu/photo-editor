@@ -17,7 +17,6 @@ import {
   canEdit,
   canSelectOnCanvas,
   canTransform,
-  duplicateItems,
   itemsOf,
   moveItems,
   removeItems,
@@ -27,6 +26,7 @@ import {
 } from '#lib/doc/ops.ts';
 import type { DesignDoc, Lock, PhotoItem } from '#lib/doc/types.ts';
 import type { MenuChoices } from '#lib/ui/MenuItems.svelte';
+import { duplicateSelection } from './clipboard.ts';
 import type { EditorStore, Tool } from './store.svelte.ts';
 
 /** What a command can ask of the editor around the store. */
@@ -36,6 +36,8 @@ export interface Shell {
   fit(): void;
   save(): void;
   showShortcuts(): void;
+  /** Has the browser copy or cut the selected items. */
+  clipboard(action: 'copy' | 'cut'): void;
   /** Lets the user choose files. */
   addPhotos(): void;
   replacePhoto(id: string): void;
@@ -53,8 +55,6 @@ export interface Command {
   run(store: EditorStore, shell: Shell): void;
 }
 
-/** How far a duplicate lands from its original, in design pixels. */
-const DUPLICATE_OFFSET = 16;
 const ZOOM_STEP = 1.25;
 
 /** What "select all" takes: not what is hidden, and not what only the layers panel can select. */
@@ -225,18 +225,27 @@ export const commands = {
     id: 'duplicate',
     label: 'Duplicate',
     isEnabled: (store) => store.selection.length > 0,
-    run: (store) => {
-      let copies: string[] = [];
-      store.commit('Duplicate', (doc) => {
-        const result = duplicateItems(doc, store.selection, (item) => ({
-          x: item.x + DUPLICATE_OFFSET,
-          y: item.y + DUPLICATE_OFFSET
-        }));
-        copies = result.ids;
-        return result.doc;
-      });
-      if (copies.length > 0) store.selection = copies;
-    }
+    run: (store) => duplicateSelection(store)
+  },
+  copy: {
+    id: 'copy',
+    label: 'Copy',
+    isEnabled: (store) => store.selection.length > 0,
+    run: (_, shell) => shell.clipboard('copy')
+  },
+  cut: {
+    id: 'cut',
+    label: 'Cut',
+    // Also for what is locked, to say why it stays.
+    isEnabled: (store) => store.selection.length > 0,
+    run: (_, shell) => shell.clipboard('cut')
+  },
+  // Only for the list of shortcuts: a page cannot start a paste.
+  paste: {
+    id: 'paste',
+    label: 'Paste',
+    isEnabled: () => false,
+    run: () => {}
   },
   delete: {
     id: 'delete',

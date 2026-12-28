@@ -195,7 +195,7 @@ export function fillDesign(doc: DesignDoc, id: string): DesignDoc {
 }
 
 /** The photos that the design shows, by their asset ids. */
-export const photosIn = (doc: DesignDoc): string[] =>
+export const photosIn = (doc: Pick<DesignDoc, 'items'>): string[] =>
   doc.items.flatMap((item) => (item.kind === 'photo' && item.content ? item.content.assetId : []));
 
 /** What is left when a photo is deleted for good: empty frames, whatever their lock. */
