@@ -22,6 +22,7 @@
 | Fill the design with the photo | F |
 | Bold / italic (text selected) | Mod+B / Mod+I |
 | Tools: select, hand, shape, text | V, H, S, T |
+| While typing: finish / bold / italic | Escape / Mod+B / Mod+I |
 | Add photo | P |
 | Hold for hand tool | Space |
 | Zoom in / out / 100% / fit | Mod+= / Mod+- / Mod+0 / Shift+1 |
@@ -82,6 +83,8 @@ A finger drags a row by its grip only, and scrolls the list elsewhere.
 | Drag a side | Resize one side |
 | Drag the round handle | Rotate. Shift snaps to 15° |
 | Double-click a photo | Adjust it inside its frame |
+| Double-click or double tap a text | Type in it. A press elsewhere finishes |
+| Click or tap with the text tool | Add a text there and type in it |
 | Right-click | Menu for the item. Where nothing can be selected: Unlock all, if anything is locked |
 | Two-finger scroll or wheel | Pan. Shift+wheel pans sideways |
 | Pinch or Mod+wheel | Zoom at the pointer |

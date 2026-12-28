@@ -45,8 +45,15 @@ Users can add text to a design and choose its font, colour, size and thickness.
 
 ## Done when
 
-- [ ] Tests for wrapping: long word, several spaces, empty lines, Romanian and other accented letters, emoji, Arabic
-- [ ] Every change of font, colour, size, thickness and outline shows at once and is one undo entry
-- [ ] Switching from Inter 900 to Lora gives 700, and the slider shows Lora's range
-- [ ] Text does not jump by more than 1 px between editing and finished
-- [ ] A freshly loaded page exports with the right font and thickness
+- [x] Tests for wrapping: long word, several spaces, empty lines, Romanian and other accented letters, emoji, Arabic
+- [x] Every change of font, colour, size, thickness and outline shows at once and is one undo entry
+- [x] Switching from Inter 900 to Lora gives 700, and the slider shows Lora's range
+- [x] Text does not jump by more than 1 px between editing and finished
+- [x] A freshly loaded page exports with the right font and thickness
+
+## Notes
+
+- There is no export yet: a freshly loaded page was checked by loading the fonts and drawing with `drawItem`. 070 has the rest.
+- The textarea's letters are see-through and the canvas draws under it, so nothing changes when editing ends.
+- Italic is off for fonts without one. A text has no height handles, and its H field is disabled.
+- `@fontsource-variable` is pinned to 5.3.x, as in `stack.md`. Also new: `lib/doc/textItems.ts`, `textLayout.ts`, `TextEditor.svelte`.

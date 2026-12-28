@@ -12,7 +12,14 @@ import {
   type Point,
   type RotatedBox
 } from '#lib/doc/geometry.ts';
-import { canEdit, canTransform, duplicateItems, moveItems, updateItems } from '#lib/doc/ops.ts';
+import {
+  canEdit,
+  canTransform,
+  duplicateItems,
+  moveItems,
+  round,
+  updateItems
+} from '#lib/doc/ops.ts';
 import { itemsAt, itemsTouching } from '#lib/doc/pick.ts';
 import {
   SNAP_DISTANCE,
@@ -23,6 +30,7 @@ import {
   type HandleFrame,
   type SnapTargets
 } from '#lib/doc/snap.ts';
+import { clampSize, MAX_SIZE, MIN_SIZE } from '#lib/doc/textItems.ts';
 import type { DesignDoc, Item } from '#lib/doc/types.ts';
 import { settings } from '../panels/settings.svelte.ts';
 import { createGuides } from '../render/guides.ts';
@@ -42,12 +50,13 @@ import {
   createTransformer,
   limitFrame,
   MIN_SIDE,
-  minimumFrame,
+  frameLimits,
   scalesEvenlyOnly,
   setAnchors
 } from '../render/transformer.ts';
 import type { EditorStore } from '../store.svelte.ts';
 import { snapTurn, type Keys, type Pinch } from './gestures.ts';
+import { fitTextItem } from './text.ts';
 
 /** How far the pointer goes, in CSS pixels, before a press becomes a drag. */
 const DRAG_DISTANCE = 3;
@@ -100,7 +109,7 @@ type Gesture =
       nodes: Shape[];
       rotate: boolean;
       anchor: string;
-      min: { minWidth: number; minHeight: number };
+      min: ReturnType<typeof frameLimits>;
       centred: boolean;
       changed: boolean;
       targets: SnapTargets;
@@ -142,10 +151,24 @@ function isInside(box: RotatedBox, point: Point) {
 }
 
 /** Turns the scale that the handles gave a node into size. */
-function resize(node: Shape) {
-  const item = itemOf(node);
-  const w = item.w * Math.abs(node.scaleX());
-  const h = item.h * Math.abs(node.scaleY());
+function resize(node: Shape, anchor: string) {
+  let item = itemOf(node);
+  let w = item.w * Math.abs(node.scaleX());
+  let h = item.h * Math.abs(node.scaleY());
+  if (item.kind === 'text') {
+    if (anchor.startsWith('middle')) {
+      // The width alone: the lines wrap again, under the same top edge.
+      const fitted = fitTextItem({ ...item, w, x: node.x(), y: node.y() });
+      ({ h } = fitted);
+      node.position({ x: fitted.x, y: fitted.y });
+    } else {
+      // A corner scales the letters with the box.
+      const size = clampSize(item.size * Math.abs(node.scaleX()));
+      w = (item.w * size) / item.size;
+      h = (item.h * size) / item.size;
+      item = { ...item, size };
+    }
+  }
   node.setAttrs({
     item: { ...item, w, h },
     width: w,
@@ -280,7 +303,7 @@ export class SelectTool {
 
   /** Whether the canvas is for selecting now, not for the view or for one photo in its frame. */
   private get isOn() {
-    return this.store.tool === 'select' && this.store.adjusting === null;
+    return this.store.tool === 'select' && this.store.mode.kind === 'normal';
   }
 
   /** What the handles are around, and what two fingers change. */
@@ -426,7 +449,7 @@ export class SelectTool {
     this.finish();
   }
 
-  /** Adjusts the photo at this point inside its frame. */
+  /** Adjusts the photo at this point inside its frame, or edits the text there. */
   adjust(at: Point) {
     const { store } = this;
     if (this.gesture || !this.isOn) return;
@@ -434,6 +457,7 @@ export class SelectTool {
     // With Shift or Alt the taps can have left it, or gone to what is behind it.
     if (!item || !store.selection.includes(item.id)) return;
     if (item.kind === 'photo' && item.content) store.adjustPhoto(item.id);
+    else if (item.kind === 'text' && canEdit(item)) store.editText(item.id);
   }
 
   /**
@@ -470,7 +494,18 @@ export class SelectTool {
     const { nodes, items, box } = gesture;
     const start = this.toDesign(from);
     const end = this.toDesign(to);
-    const by = Math.max(scale, ...items.map(({ w, h }) => MIN_SIDE / Math.min(w, h)));
+    const by = Math.min(
+      Math.max(
+        scale,
+        ...items.map((item) =>
+          Math.max(
+            MIN_SIDE / Math.min(item.w, item.h),
+            item.kind === 'text' ? MIN_SIZE / item.size : 0
+          )
+        )
+      ),
+      ...items.map((item) => (item.kind === 'text' ? MAX_SIZE / item.size : Infinity))
+    );
     const turn = snapTurn(box.rotation, rotation);
     gesture.turned = turn !== 0;
     const follow = (was: RotatedBox): RotatedBox => {
@@ -489,7 +524,9 @@ export class SelectTool {
     };
     nodes.forEach((node, i) => {
       const item = items[i]!;
-      node.setAttrs(itemAttrs({ ...item, ...follow(item) }));
+      const next = { ...item, ...follow(item) };
+      if (next.kind === 'text') next.size = clampSize(next.size * by);
+      node.setAttrs(itemAttrs(next));
     });
     this.pointer = to;
     this.store.live = { ...follow(box), kind: 'pinch', pointer: to };
@@ -708,7 +745,13 @@ export class SelectTool {
 
   /** Puts the frames that the nodes now have into the document, as one step. */
   private commitFrames(label: string, nodes: readonly Shape[]) {
-    const frames = new Map(nodes.map((node) => [itemOf(node).id, frameOf(node)]));
+    const frames = new Map(
+      nodes.map((node) => {
+        const item = itemOf(node);
+        const size = item.kind === 'text' ? { size: round(item.size) } : {};
+        return [item.id, { ...frameOf(node), ...size }];
+      })
+    );
     this.restore(nodes);
     this.store.commit(label, (doc) =>
       updateItems(doc, [...frames.keys()], (item) => frames.get(item.id)!)
@@ -751,13 +794,18 @@ export class SelectTool {
       const anchor = transformer.getActiveAnchor()!;
       const rotate = anchor === 'rotater';
       // With `none` a corner always keeps the ratio. A rotation still snaps with `inverted`.
-      transformer.shiftBehavior(!rotate && scalesEvenlyOnly(items) ? 'none' : 'inverted');
+      const even = scalesEvenlyOnly(items) || (items.length === 1 && items[0]!.kind === 'text');
+      transformer.shiftBehavior(!rotate && even ? 'none' : 'inverted');
       this.gesture = {
         kind: 'transform',
         nodes,
         rotate,
         anchor,
-        min: minimumFrame({ width: transformer.width(), height: transformer.height() }, items),
+        min: frameLimits(
+          { width: transformer.width(), height: transformer.height() },
+          items,
+          anchor
+        ),
         centred: false,
         changed: false,
         targets: this.targetsBeside(nodes),
@@ -800,7 +848,7 @@ export class SelectTool {
       const node = target as Shape;
       // A rotation changes no size, whatever rounding leaves in the scale.
       if (gesture.rotate) node.setAttrs({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 });
-      else resize(node);
+      else resize(node, gesture.anchor);
       if (queued) return;
       queued = true;
       queueMicrotask(() => {
@@ -866,7 +914,7 @@ export class SelectTool {
   /** Outlines where the handles show none, locks, the selection rectangle and what is hovered. */
   private marks(): Marks | null {
     const { store, gesture, shake } = this;
-    if (store.adjusting !== null) return null;
+    if (store.mode.kind !== 'normal') return null;
     // During a swap, the cell that would take the photo.
     const pointed = gesture?.kind === 'swap' ? gesture.target : store.hovered;
     const hovered = pointed === null ? undefined : this.nodes.get(pointed);

@@ -4,6 +4,7 @@
 import { placeImage } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { Fill, Item, PhotoItem, ShapeSpec, Stroke, TextItem } from '#lib/doc/types.ts';
+import { drawText, textOverhang } from './drawText.ts';
 import type { ImageSource } from './imageCache.ts';
 
 const FRAME_GREY = '#e4e6e9';
@@ -47,7 +48,7 @@ export function paintFill(ctx: CanvasRenderingContext2D, fill: Fill, w: number, 
 
 /**
  * Draws the item into the box from (0, 0) to (w, h). `hints` are for the screen of the editor, and
- * not a part of the design: what to do with an empty frame. Text comes in story 060.
+ * not a part of the design: what to do with an empty frame.
  */
 export function drawItem(
   ctx: CanvasRenderingContext2D,
@@ -55,7 +56,10 @@ export function drawItem(
   images: ImageSource,
   hints = false
 ) {
-  if (item.kind === 'text') return;
+  if (item.kind === 'text') {
+    paintText(ctx, item);
+    return;
+  }
   const note = item.kind === 'photo' ? noteOn(item, images, hints) : null;
   // Paint that lies on other paint, at less than full opacity, would let it show through.
   const layered = (item.stroke?.width ?? 0) > 0 || note !== null;
@@ -63,6 +67,21 @@ export function drawItem(
     drawAsOne(ctx, item.w, item.h, (own) => paintItem(own, item, images, note));
   } else {
     paintItem(ctx, item, images, note);
+  }
+}
+
+function paintText(ctx: CanvasRenderingContext2D, item: TextItem) {
+  const paint = (own: CanvasRenderingContext2D) => {
+    own.save();
+    applyFlip(own, item);
+    drawText(own, item);
+    own.restore();
+  };
+  // Also here: the outline must not show through letters that are see-through with the item.
+  if (ctx.globalAlpha < 1 && (item.stroke?.width ?? 0) > 0) {
+    drawAsOne(ctx, item.w, item.h, paint, textOverhang(item));
+  } else {
+    paint(ctx);
   }
 }
 
@@ -93,16 +112,24 @@ let scratch: HTMLCanvasElement | undefined;
 /**
  * Paints the box from (0, 0) to (w, h) on a canvas of its own at full opacity, then draws the
  * result once, with the opacity of `ctx`. The canvas is only as large as the part that shows.
+ * `pad` is how far the paint reaches past the box.
  */
 function drawAsOne(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  paint: (own: CanvasRenderingContext2D) => void
+  paint: (own: CanvasRenderingContext2D) => void,
+  pad = 0
 ) {
   const { a, b, c, d, e, f } = ctx.getTransform();
-  const xs = [e, a * w + e, c * h + e, a * w + c * h + e];
-  const ys = [f, b * w + f, d * h + f, b * w + d * h + f];
+  const corners = [
+    [-pad, -pad],
+    [w + pad, -pad],
+    [-pad, h + pad],
+    [w + pad, h + pad]
+  ] as const;
+  const xs = corners.map(([px, py]) => a * px + c * py + e);
+  const ys = corners.map(([px, py]) => b * px + d * py + f);
   const x = Math.max(0, Math.floor(Math.min(...xs)));
   const y = Math.max(0, Math.floor(Math.min(...ys)));
   const width = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs))) - x;

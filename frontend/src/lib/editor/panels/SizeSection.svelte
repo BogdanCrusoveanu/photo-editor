@@ -20,6 +20,8 @@
   const store = getEditor();
 
   const free = $derived(items.some(canTransform));
+  /** Their height follows from their lines. */
+  const texts = $derived(items.every((item) => item.kind === 'text'));
   const geometry = $derived(geometryOf(items, store.live));
   const unit = $derived(settings.unit);
 
@@ -68,7 +70,7 @@
         value={geometry[key]}
         mixed={Number.isNaN(geometry[key])}
         min={MIN_ITEM_SIDE}
-        disabled={!free}
+        disabled={!free || (key === 'h' && texts)}
         {step}
         {format}
         {parse}

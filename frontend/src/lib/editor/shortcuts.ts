@@ -16,6 +16,10 @@ export interface Shortcut {
   hold?: true;
   /** The browser acts on the keys itself, so they are only listed here. */
   native?: true;
+  /** Runs for the same keys while `command` is off. */
+  otherwise?: CommandId;
+  /** Named in the help instead of the command. */
+  help?: string;
 }
 
 export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortcut[] }[] = [
@@ -25,7 +29,14 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
       { command: 'undo', keys: ['Mod+Z'], repeats: true },
       { command: 'redo', keys: ['Mod+Shift+Z', 'Mod+Y'], repeats: true },
       { command: 'addPhotos', keys: ['P'] },
-      { command: 'adjustPhoto', keys: ['Enter'] },
+      {
+        command: 'adjustPhoto',
+        keys: ['Enter'],
+        otherwise: 'editText',
+        help: 'Adjust photo, or edit text'
+      },
+      { command: 'bold', keys: ['Mod+B'] },
+      { command: 'italic', keys: ['Mod+I'] },
       { command: 'copy', keys: ['Mod+C'], native: true },
       { command: 'cut', keys: ['Mod+X'], native: true },
       { command: 'paste', keys: ['Mod+V'], native: true },
@@ -60,7 +71,8 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
       { command: 'selectTool', keys: ['V'] },
       { command: 'handTool', keys: ['H'] },
       { command: 'handTool', keys: ['Space'], hold: true },
-      { command: 'shapeTool', keys: ['S'] }
+      { command: 'shapeTool', keys: ['S'] },
+      { command: 'textTool', keys: ['T'] }
     ]
   },
   {
@@ -199,8 +211,8 @@ export function searchShortcuts(query: string, platform = PLATFORM): HelpGroup[]
     .map(({ name, shortcuts }) => {
       // The four directions of a move have one name and share a row.
       const rows = new Map<string, { keys: string[]; text: string }>();
-      for (const { command, keys, hold } of shortcuts) {
-        const title = commands[command].label;
+      for (const { command, keys, hold, help } of shortcuts) {
+        const title = help ?? commands[command].label;
         const label = hold ? `Hold for the ${title.toLowerCase()}` : title;
         const row = rows.get(label) ?? { keys: [], text: `${name} ${label}` };
         for (const each of keys) {
@@ -254,7 +266,9 @@ export class Keyboard {
     const target = event.target as Partial<Element> | null;
     const presses = shortcut.hold || event.key === 'Enter';
     if (presses && this.reached && target?.closest?.('button, a')) return;
-    const command: Command = commands[shortcut.command];
+    let command: Command = commands[shortcut.command];
+    if (!command.isEnabled(this.store) && shortcut.otherwise)
+      command = commands[shortcut.otherwise];
     if (!command.isEnabled(this.store)) return;
     event.preventDefault();
     if (event.repeat && !shortcut.repeats) return;

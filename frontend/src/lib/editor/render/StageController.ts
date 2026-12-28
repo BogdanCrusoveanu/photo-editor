@@ -7,6 +7,7 @@ import { Shape } from 'konva/lib/Shape.js';
 import { Stage } from 'konva/lib/Stage.js';
 import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
+import { loadFontsOf } from '#lib/fonts/registry.ts';
 import type { DesignDoc, Fill } from '#lib/doc/types.ts';
 import { commands } from '../commands.ts';
 import type { EditorStore } from '../store.svelte.ts';
@@ -20,6 +21,7 @@ import {
 } from '../tools/gestures.ts';
 import { SelectTool, type MenuTarget } from '../tools/select.ts';
 import { ShapeTool } from '../tools/shape.ts';
+import { addText } from '../tools/text.ts';
 import { paintFill } from './drawItem.ts';
 import { ImageCache, type LocalImages } from './imageCache.ts';
 import { syncItems, type ItemNodes } from './items.ts';
@@ -159,6 +161,7 @@ export class StageController {
     );
     this.listenToTrackpad();
     this.listenToMouse();
+    this.listenToFonts();
     this.watchPixelRatio();
   }
 
@@ -171,6 +174,10 @@ export class StageController {
     if (doc === previous) return;
     this.doc = doc;
     syncItems(this.group, this.nodes, previous, doc, this.images, 1);
+    // Drawn again afterwards: a font that could not be had is then drawn with another one.
+    if (doc.items !== previous?.items) {
+      void loadFontsOf(doc.items).then(() => this.stage.batchDraw());
+    }
     this.stage.batchDraw();
     if (!this.view) this.fit();
     else {
@@ -339,6 +346,10 @@ export class StageController {
       this.touchedPhoto(gesture);
       return;
     }
+    if (store.tool === 'text' && gesture.kind === 'tap') {
+      this.addTextAt(gesture.at);
+      return;
+    }
     if (!goesOn) this.draws = store.tool === 'shape';
     if (this.draws && this.touchedShape(gesture, keys)) return;
     switch (gesture.kind) {
@@ -382,6 +393,19 @@ export class StageController {
         select.cancel();
         this.held = null;
     }
+  }
+
+  private addTextAt(at: Point) {
+    const point = this.toDesign(at);
+    if (point) addText(this.store, point);
+  }
+
+  /** A text is drawn once its font is there, which is heard of here. */
+  private listenToFonts() {
+    const { signal } = this.listeners;
+    const redraw = () => this.stage.batchDraw();
+    document.fonts?.addEventListener('loadingdone', redraw, { signal });
+    document.fonts?.addEventListener('loadingerror', redraw, { signal });
   }
 
   /** One finger with the shape tool. False for what more fingers do, which is as with any tool. */
@@ -497,10 +521,30 @@ export class StageController {
       { signal }
     );
 
+    // The text tool adds where the button is released: at the press, the browser would take the
+    // focus from the text again.
+    let pressed = -1;
+    target.addEventListener(
+      'pointerup',
+      (event) => {
+        if (event.pointerId !== pressed) return;
+        pressed = -1;
+        if (this.store.tool === 'text') this.addTextAt(this.toCanvas(event));
+      },
+      { signal }
+    );
+    target.addEventListener(
+      'pointercancel',
+      (event) => {
+        if (event.pointerId === pressed) pressed = -1;
+      },
+      { signal }
+    );
     target.addEventListener(
       'pointerdown',
       (event) => {
         if (event.pointerType === 'touch') return;
+        pressed = event.button === 0 && this.store.tool === 'text' ? event.pointerId : -1;
         const hand = event.button === 0 && this.store.tool === 'hand';
         if (this.mover || (event.button !== 1 && !hand)) return;
         // The middle button would start the browser's own scrolling.

@@ -89,6 +89,12 @@ export function setSize(
   if (!Number.isFinite(value)) return doc;
   const other = side === 'w' ? 'h' : 'w';
   return updateItems(doc, ids, (item) => {
+    // The height of a text follows from its lines, and another width only wraps them again.
+    if (item.kind === 'text') {
+      if (side === 'h') return {};
+      const w = Math.max(MIN_ITEM_SIDE, round(value));
+      return { w, x: item.x + (w - item.w) / 2 };
+    }
     const next = { w: item.w, h: item.h };
     next[side] = Math.max(MIN_ITEM_SIDE, round(value));
     if (keepRatio) {

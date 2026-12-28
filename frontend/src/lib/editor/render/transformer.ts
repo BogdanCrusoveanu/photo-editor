@@ -1,6 +1,7 @@
 // The resize and rotate handles around the selection. They keep their size on screen at every zoom.
 
 import { Transformer } from 'konva/lib/shapes/Transformer.js';
+import { MAX_SIZE, MIN_SIZE } from '#lib/doc/textItems.ts';
 import type { Item } from '#lib/doc/types.ts';
 
 /** The smallest side of an item, in design pixels. */
@@ -16,24 +17,31 @@ export type Limits = {
   anchor: string;
   minWidth: number;
   minHeight: number;
+  maxWidth?: number;
+  maxHeight?: number;
   /** Resizing from the centre. */
   centred: boolean;
 };
 
 /**
- * Keeps a resize from going under the minimum size, or through to the other side. The edge across
+ * Keeps a resize inside its limits, and from going through to the other side. The edge across
  * from the dragged handle stays where it is, and a resize that keeps the ratio goes on keeping it.
  */
 export function limitFrame(old: Frame, next: Frame, limits: Limits): Frame {
   const { anchor, minWidth, minHeight, centred } = limits;
-  // Half a thousandth of a pixel is rounding, not a change that is too small.
-  if (next.width >= minWidth - 0.0005 && next.height >= minHeight - 0.0005) return next;
+  const { maxWidth = Infinity, maxHeight = Infinity } = limits;
+  // Half a thousandth of a pixel is rounding, not a change that is too small or too large.
+  const small = next.width < minWidth - 0.0005 || next.height < minHeight - 0.0005;
+  const large = next.width > maxWidth + 0.0005 || next.height > maxHeight + 0.0005;
+  if (!small && !large) return next;
 
-  let width = Math.max(minWidth, next.width);
-  let height = Math.max(minHeight, next.height);
+  let width = Math.min(maxWidth, Math.max(minWidth, next.width));
+  let height = Math.min(maxHeight, Math.max(minHeight, next.height));
   const ratio = Math.abs(next.width / old.width) - Math.abs(next.height / old.height);
   if (CORNERS.includes(anchor) && Math.abs(ratio) < 1e-6) {
-    const scale = Math.max(minWidth / old.width, minHeight / old.height);
+    const scale = small
+      ? Math.max(minWidth / old.width, minHeight / old.height)
+      : Math.min(maxWidth / old.width, maxHeight / old.height);
     width = old.width * scale;
     height = old.height * scale;
   }
@@ -90,14 +98,20 @@ export function createTransformer() {
 
 /**
  * Items that are not square to the box would be skewed by a resize of one side, or by a free
- * resize of a corner, so several of those only scale evenly.
+ * resize of a corner, so several of those only scale evenly. The same when one of several is a
+ * text, whose letters cannot be stretched.
  */
 export function scalesEvenlyOnly(items: readonly Item[]) {
-  return items.length > 1 && items.some((item) => item.rotation % 90 !== 0);
+  return items.length > 1 && items.some((item) => item.kind === 'text' || item.rotation % 90 !== 0);
 }
 
+/** A text has no handles for its height, which follows from its lines. */
+const TEXT_ANCHORS = [...CORNERS, 'middle-right', 'middle-left'];
+
 export function setAnchors(transformer: Transformer, items: readonly Item[]) {
-  transformer.enabledAnchors(scalesEvenlyOnly(items) ? CORNERS : ALL_ANCHORS);
+  const text = items.length === 1 && items[0]!.kind === 'text';
+  const all = text ? TEXT_ANCHORS : ALL_ANCHORS;
+  transformer.enabledAnchors(scalesEvenlyOnly(items) ? CORNERS : all);
 }
 
 /** The smallest the box may get, so that no item in it goes under the minimum side. */
@@ -109,5 +123,27 @@ export function minimumFrame(size: { width: number; height: number }, items: rea
   return {
     minWidth: size.width * Math.max(...sides.map(({ w }) => MIN_SIDE / w)),
     minHeight: size.height * Math.max(...sides.map(({ h }) => MIN_SIDE / h))
+  };
+}
+
+/**
+ * The limits of a resize by one handle. A corner also scales the letters of texts, which have a
+ * smallest and a largest size.
+ */
+export function frameLimits(
+  size: { width: number; height: number },
+  items: readonly Item[],
+  anchor: string
+) {
+  const min = minimumFrame(size, items);
+  const sizes = items.flatMap((item) => (item.kind === 'text' ? [item.size] : []));
+  if (!CORNERS.includes(anchor) || sizes.length === 0) return min;
+  const smallest = MIN_SIZE / Math.min(...sizes);
+  const largest = MAX_SIZE / Math.max(...sizes);
+  return {
+    minWidth: Math.max(min.minWidth, size.width * smallest),
+    minHeight: Math.max(min.minHeight, size.height * smallest),
+    maxWidth: size.width * largest,
+    maxHeight: size.height * largest
   };
 }

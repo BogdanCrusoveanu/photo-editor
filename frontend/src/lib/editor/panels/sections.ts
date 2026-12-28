@@ -11,6 +11,7 @@ import PhotoSection from './PhotoSection.svelte';
 import ShapeSection from './ShapeSection.svelte';
 import SizeSection from './SizeSection.svelte';
 import StrokeSection from './StrokeSection.svelte';
+import TextSection from './TextSection.svelte';
 
 /** What every section gets: the selected items, from the back to the front. */
 export type SectionProps = { items: readonly Item[]; shell: Shell };
@@ -41,6 +42,11 @@ export const sections: readonly Section[] = [
     id: 'shape',
     appliesTo: (items) => items.length === 1 && shapes(items),
     component: ShapeSection
+  },
+  {
+    id: 'text',
+    appliesTo: (items) => some(items) && items.every((i) => i.kind === 'text'),
+    component: TextSection
   },
   { id: 'fill', appliesTo: shapes, component: FillSection },
   { id: 'stroke', appliesTo: shapes, component: StrokeSection },

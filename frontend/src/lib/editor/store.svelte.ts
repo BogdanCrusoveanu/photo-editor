@@ -8,7 +8,10 @@ import { History, type HistoryOptions, type Snapshot } from './history.ts';
 
 export type Tool = 'select' | 'hand' | 'text' | 'shape';
 export type Mode =
-  { kind: 'normal' } | { kind: 'adjustPhoto'; id: string } | { kind: 'editText'; id: string };
+  | { kind: 'normal' }
+  | { kind: 'adjustPhoto'; id: string }
+  // `isNew`: this change added the text, so leaving it empty takes all of it back.
+  | { kind: 'editText'; id: string; isNew: boolean };
 export type Edit = (doc: DesignDoc) => DesignDoc;
 /**
  * What is being dragged on the canvas, or the selection rectangle: where it is now, in design pixels
@@ -35,6 +38,11 @@ export class EditorStore {
   live = $state.raw<Live | null>(null);
   /** The item that the layers panel points at, which the canvas outlines. */
   hovered = $state<string | null>(null);
+  /**
+   * What every edit goes through before it is shown, for what follows from the rest of the design,
+   * such as the height of a text. It returns `next` itself when there is nothing to add.
+   */
+  settle: (next: DesignDoc, previous: DesignDoc) => DesignDoc = (next) => next;
 
   private readonly history: History;
   /** What the history offers, copied here because `History` itself is not reactive. */
@@ -55,6 +63,11 @@ export class EditorStore {
   /** The photo that is being adjusted in its frame. */
   get adjusting(): string | null {
     return this.mode.kind === 'adjustPhoto' ? this.mode.id : null;
+  }
+
+  /** The text that is being typed in. */
+  get editing(): string | null {
+    return this.mode.kind === 'editText' ? this.mode.id : null;
   }
 
   /** What `undo` would end and take back first: a change that is open and has changed something. */
@@ -90,7 +103,7 @@ export class EditorStore {
     const next = edit(doc);
     if (next === doc) return;
     this.history.push({ doc, selection, label }, opts.coalesce);
-    this.show(next, selection);
+    this.show(this.settle(next, doc), selection);
     this.publish();
   }
 
@@ -105,14 +118,18 @@ export class EditorStore {
 
   /** Each preview starts from the document at `begin`. Without an open change it does nothing. */
   preview(edit: Edit) {
-    if (this.pending) this.show(edit(this.pending.doc), this.selection);
+    if (!this.pending) return;
+    const { doc } = this.pending;
+    const next = edit(doc);
+    this.show(next === doc ? doc : this.settle(next, doc), this.selection);
   }
 
   end(label: string) {
     const before = this.pending;
     if (!before) return;
+    if (this.mode.kind === 'editText' && this.dropEmptyText(this.mode)) return;
     this.pending = null;
-    if (this.adjusting !== null) this.mode = { kind: 'normal' };
+    this.mode = { kind: 'normal' };
     if (this.doc === before.doc) return;
     this.history.push({ ...before, label });
     this.publish();
@@ -122,7 +139,7 @@ export class EditorStore {
     const before = this.pending;
     if (!before) return;
     this.pending = null;
-    if (this.adjusting !== null) this.mode = { kind: 'normal' };
+    this.mode = { kind: 'normal' };
     this.show(before.doc, before.selection);
   }
 
@@ -141,11 +158,43 @@ export class EditorStore {
     this.mode = { kind: 'adjustPhoto', id };
   }
 
-  /** An edit that can be a part of adjusting a photo. Otherwise it is an undo step of its own. */
+  /** Lets the user type in a text, which like adjusting a photo is one open change. */
+  editText(id: string) {
+    this.begin('Edit text');
+    this.selection = [id];
+    this.mode = { kind: 'editText', id, isNew: false };
+  }
+
+  /** Adds a text item with `edit`, and types in it, all as one step. */
+  addAndEditText(id: string, edit: Edit) {
+    this.begin('Add text');
+    this.preview(edit);
+    this.selection = [id];
+    this.mode = { kind: 'editText', id, isNew: true };
+  }
+
+  /**
+   * An edit that can be a part of adjusting a photo or of typing a text. Otherwise it is an undo step
+   * of its own.
+   */
   change(label: string, edit: Edit) {
     const { doc } = this;
-    if (this.adjusting === null) this.commit(label, edit);
+    if (this.mode.kind === 'normal') this.commit(label, edit);
     else this.preview(() => edit(doc));
+  }
+
+  /** Removes a text that was left without any. True if that also ended the change. */
+  private dropEmptyText({ id, isNew }: { id: string; isNew: boolean }) {
+    const item = this.doc.items.find((item) => item.id === id);
+    if (item?.kind !== 'text' || item.text.trim()) return false;
+    if (isNew) {
+      this.cancel();
+      return true;
+    }
+    // Also one that is locked in place: there would be nothing left of it to see.
+    const items = this.doc.items.filter((other) => other !== item);
+    this.show({ ...this.doc, items }, this.selection);
+    return false;
   }
 
   undo() {

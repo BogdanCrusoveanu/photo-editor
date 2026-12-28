@@ -25,10 +25,12 @@ import {
   toggleLock
 } from '#lib/doc/ops.ts';
 import { useAsFrame } from '#lib/doc/shapeItems.ts';
-import type { DesignDoc, Lock, PhotoItem } from '#lib/doc/types.ts';
+import { textsOf, toggleBold, toggleItalic } from '#lib/doc/textItems.ts';
+import type { DesignDoc, Lock, PhotoItem, TextItem } from '#lib/doc/types.ts';
 import type { MenuChoices } from '#lib/ui/MenuItems.svelte';
 import { duplicateSelection } from './clipboard.ts';
 import type { EditorStore, Tool } from './store.svelte.ts';
+import { addText } from './tools/text.ts';
 
 /** What a command can ask of the editor around the store. */
 export interface Shell {
@@ -75,6 +77,29 @@ export type FilledFrame = PhotoItem & { content: NonNullable<PhotoItem['content'
 export function selectedPhoto(store: EditorStore): FilledFrame | null {
   const frame = selectedFrame(store);
   return frame?.content ? (frame as FilledFrame) : null;
+}
+
+/** The selected item, if it is one text. */
+export function selectedText({ doc, selection }: EditorStore): TextItem | null {
+  if (selection.length !== 1) return null;
+  const item = doc.items.find((item) => item.id === selection[0]);
+  return item?.kind === 'text' ? item : null;
+}
+
+/** Bold or italic of the selected texts, also while one is typed in. */
+function styleText(
+  id: string,
+  label: string,
+  edit: (doc: DesignDoc, ids: readonly string[]) => DesignDoc
+) {
+  return {
+    id,
+    label,
+    isEnabled: (store) =>
+      textsOf(store.doc, store.selection).length > 0 &&
+      edit(store.doc, store.selection) !== store.doc,
+    run: (store) => store.change(label, (doc) => edit(doc, store.selection))
+  } satisfies Command;
 }
 
 /** What the lock button does next. */
@@ -296,11 +321,12 @@ export const commands = {
   selectNone: {
     id: 'selectNone',
     label: 'Select nothing',
-    isEnabled: (store) => store.selection.length > 0 || store.tool === 'shape',
+    isEnabled: (store) =>
+      store.selection.length > 0 || store.tool === 'shape' || store.tool === 'text',
     run: (store) => {
       // Escape gives up what is open first.
       if (store.adjusting !== null) store.cancel();
-      else if (store.tool === 'shape') store.tool = 'select';
+      else if (store.tool === 'shape' || store.tool === 'text') store.tool = 'select';
       else store.selection = [];
     }
   },
@@ -434,6 +460,35 @@ export const commands = {
       store.tool = 'shape';
     }
   },
+  textTool: {
+    ...chooseTool('textTool', 'Text tool', 'text'),
+    run: (store) => {
+      store.finish();
+      store.tool = 'text';
+    }
+  },
+  addText: {
+    id: 'addText',
+    label: 'Add text',
+    isEnabled: (store) => store.live === null,
+    run: (store, shell) => addText(store, shell.middle())
+  },
+  editText: {
+    id: 'editText',
+    label: 'Edit text',
+    isEnabled: (store) => {
+      const text = selectedText(store);
+      return store.live === null && text !== null && text.visible && canEdit(text);
+    },
+    run: (store) => {
+      const text = selectedText(store);
+      if (!text) return;
+      store.tool = 'select';
+      store.editText(text.id);
+    }
+  },
+  bold: styleText('bold', 'Bold', toggleBold),
+  italic: styleText('italic', 'Italic', toggleItalic),
   // Zooming is always on, also at the limits: the browser would zoom the page instead.
   zoomIn: {
     id: 'zoomIn',

@@ -12,12 +12,15 @@
     /** `#rrggbb` or `#rrggbbaa`. */
     value: string;
     disabled?: boolean;
+    /** Colours that are in use already, offered above the recent ones. */
+    used?: readonly string[];
   };
 
   let {
     label,
     value = $bindable(),
     disabled = false,
+    used = [],
     onpreview,
     oncommit,
     oncancel
@@ -118,6 +121,23 @@
   }
 </script>
 
+{#snippet swatches(name: string, colors: readonly string[])}
+  {#if colors.length}
+    <div class="flex flex-wrap gap-1" role="group" aria-label={name}>
+      {#each colors as color (color)}
+        <button
+          type="button"
+          class="swatch ui-checkerboard cursor-pointer"
+          aria-label="Use {color}"
+          onclick={() => choose(color)}
+        >
+          <span style:background={color}></span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 <div class="flex flex-col items-start gap-1">
   <span class="ui-label" aria-hidden="true">{label}</span>
   <Popover.Root
@@ -196,20 +216,8 @@
               </IconButton>
             {/if}
           </div>
-          {#if recentColors.list.length}
-            <div class="flex flex-wrap gap-1" role="group" aria-label="Recent colours">
-              {#each recentColors.list as color (color)}
-                <button
-                  type="button"
-                  class="swatch ui-checkerboard cursor-pointer"
-                  aria-label="Use {color}"
-                  onclick={() => choose(color)}
-                >
-                  <span style:background={color}></span>
-                </button>
-              {/each}
-            </div>
-          {/if}
+          {@render swatches('Colours in this design', used)}
+          {@render swatches('Recent colours', recentColors.list)}
         </div>
       </Popover.Content>
     </Popover.Portal>

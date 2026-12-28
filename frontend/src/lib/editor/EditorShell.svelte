@@ -33,10 +33,13 @@
   import PhotosPanel from './panels/PhotosPanel.svelte';
   import PropertiesPanel from './panels/PropertiesPanel.svelte';
   import ShapesPanel from './panels/ShapesPanel.svelte';
+  import TextPanel from './panels/TextPanel.svelte';
   import { isDialogOpen, Keyboard } from './shortcuts.ts';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import { EditorStore, setEditor } from './store.svelte.ts';
+  import TextEditor from './TextEditor.svelte';
   import ToolStrip from './ToolStrip.svelte';
+  import { fitTexts } from './tools/text.ts';
   import TopBar from './TopBar.svelte';
   import UploadRings from './UploadRings.svelte';
 
@@ -46,6 +49,7 @@
   // Read once: the page builds a new shell for another design.
   // svelte-ignore state_referenced_locally
   const store = setEditor(new EditorStore(doc));
+  fitTexts(store);
   // svelte-ignore state_referenced_locally
   let name = $state(design.name);
 
@@ -203,8 +207,8 @@
   }
 
   $effect(() => {
-    // A sheet covers the photo.
-    if (store.adjusting !== null) panels.sheet = null;
+    // A sheet covers the photo or the text.
+    if (store.mode.kind !== 'normal') panels.sheet = null;
   });
 
   const buttonOf = (panel: Panel | null) =>
@@ -270,7 +274,7 @@
   {:else if panel === 'layers'}
     <LayersPanel onbackground={showDesign} />
   {:else}
-    <p class="text-muted">Nothing here yet.</p>
+    <TextPanel {shell} onchosen={() => (panels.sheet = null)} />
   {/if}
 {/snippet}
 
@@ -306,6 +310,7 @@
           imageOf={photos.imageOf}
           onmenu={(at, target) => itemMenu?.show(at, target)}
         />
+        <TextEditor {shell} onwheel={(event) => canvas?.wheel(event)} />
         <UploadRings {photos} arriving={shown.arriving} />
         <FloatingBar {shell} />
         <AdjustBar {shell} />

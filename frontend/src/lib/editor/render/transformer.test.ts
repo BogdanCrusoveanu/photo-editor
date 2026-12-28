@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { createShape } from '#lib/doc/create.ts';
-import { limitFrame, minimumFrame, scalesEvenlyOnly, type Frame } from './transformer.ts';
+import { createShape, createText } from '#lib/doc/create.ts';
+import {
+  frameLimits,
+  limitFrame,
+  minimumFrame,
+  scalesEvenlyOnly,
+  type Frame
+} from './transformer.ts';
 
 const old: Frame = { x: 100, y: 100, width: 200, height: 100, rotation: 0 };
 const limits = { minWidth: 4, minHeight: 4, centred: false };
@@ -46,6 +52,19 @@ describe('limitFrame', () => {
   });
 });
 
+test('a corner stops at the largest and smallest size of a text, the opposite one staying', () => {
+  const size = { width: old.width, height: old.height };
+  const text = createText({ w: 200, h: 100, size: 1000 });
+  const corner = frameLimits(size, [text], 'top-left');
+  expect(corner).toEqual({ minWidth: 4, minHeight: 4, maxWidth: 400, maxHeight: 200 });
+  // Dragged up and left to three times the size. The bottom right corner is at 300, 200.
+  const next = { ...old, x: -300, y: -100, width: 600, height: 300 };
+  const result = limitFrame(old, next, { ...corner, anchor: 'top-left', centred: false });
+  expect(result).toMatchObject({ x: -100, y: 0, width: 400, height: 200 });
+  // A side handle changes the width alone, so the size does not limit it.
+  expect(frameLimits(size, [text], 'middle-right')).toEqual(minimumFrame(size, [text]));
+});
+
 test('the minimum of a box follows the smallest item in it', () => {
   const items = [createShape({ w: 100, h: 40 }), createShape({ w: 20, h: 200 })];
   expect(minimumFrame({ width: 300, height: 200 }, items)).toEqual({ minWidth: 60, minHeight: 20 });
@@ -58,6 +77,11 @@ test('in a box of several, an item on its side counts with its sides swapped', (
   expect(minimumFrame(size, [onSide, upright])).toEqual({ minWidth: 300, minHeight: 20 });
   // The box of one item turns with it.
   expect(minimumFrame(size, [onSide])).toEqual({ minWidth: 12, minHeight: 200 });
+});
+
+test('several items with a text among them only scale evenly', () => {
+  expect(scalesEvenlyOnly([createText()])).toBe(false);
+  expect(scalesEvenlyOnly([createText(), createShape()])).toBe(true);
 });
 
 test('several turned items only scale evenly', () => {

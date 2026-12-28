@@ -20,6 +20,8 @@ undo(): void;   redo(): void;         // plus canUndo, canRedo, undoLabel, redoL
 adjustPhoto(id): void                 // plus adjusting: the id of that photo, or null
 change(label, edit): void             // a part of adjusting a photo while that is open, a step of its own otherwise
 rewrite(edit): void                   // every state there is, without an undo step
+editText(id): void; addAndEditText(id, edit): void   // plus editing: the id of that text, or null
+settle: (next, previous) => next      // what every edit goes through, for what follows from the design
 reachable: DesignDoc[]                // the design, and all that undo, redo or cancel can bring back
 ```
 
@@ -108,6 +110,17 @@ off for good, and Mod while it is held. Nudges, typed numbers and pinches do not
   of the design into zoom and pan, always from the document at the start of the gesture.
 - `render/adjustView.ts` draws the dimmed design, the photo at 35% and the frame on the overlay. The node of the item is
   hidden meanwhile. The hand tool still moves the view.
+
+## Text
+
+- The height of a text item follows from its lines. `fitTexts(store)` in `tools/text.ts` sets `store.settle`, so every
+  `commit` and `preview` fits the items that it changed, under the same top edge. No edit has to do it itself.
+- While a font is on its way, the item keeps its height and is not drawn. It is fitted with `rewrite` when the font arrives.
+- `lib/doc/textLayout.ts` breaks lines as a textarea does. `render/drawText.ts` draws them.
+- Typing is one open change, like adjusting a photo. `TextEditor.svelte` lays a textarea with see-through letters on the
+  item, so the canvas goes on showing the text. `store.end` removes a text that was left empty.
+- Fonts are in `lib/fonts/`: `catalog.ts` is plain data, `registry.ts` loads them. Whatever draws a whole design awaits
+  `loadFontsOf(doc.items)` first.
 
 ## Images
 

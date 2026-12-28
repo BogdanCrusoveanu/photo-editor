@@ -8,6 +8,7 @@
   import Lock from '@lucide/svelte/icons/lock';
   import LockOpen from '@lucide/svelte/icons/lock-open';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Type from '@lucide/svelte/icons/type';
   import type { Component } from 'svelte';
   import { normalizeAngle, rotatedBounds, uniteBoxes } from '#lib/doc/geometry.ts';
   import { areLocked } from '#lib/doc/ops.ts';
@@ -18,6 +19,7 @@
     lockChoices,
     lockLabel,
     selectedPhoto,
+    selectedText,
     type Command,
     type CommandId,
     type Shell
@@ -55,7 +57,7 @@
 
   /** The box around the selection, in CSS pixels of the canvas. */
   const selection = $derived.by(() => {
-    if (store.live || store.tool !== 'select' || store.adjusting !== null) return null;
+    if (store.live || store.tool !== 'select' || store.mode.kind !== 'normal') return null;
     const { zoom, x, y } = store.view;
     const selected = new Set(store.selection);
     const items = store.doc.items.filter((item) => item.visible && selected.has(item.id));
@@ -109,6 +111,9 @@
       {#if selectedPhoto(store)}
         {@render button('adjustPhoto', Crop)}
         {@render button('fillDesign', Expand)}
+      {/if}
+      {#if selectedText(store)}
+        {@render button('editText', Type)}
       {/if}
       <div class="flex" bind:this={lockPart}>
         {@render button(

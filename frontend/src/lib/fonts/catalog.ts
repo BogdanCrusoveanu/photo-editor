@@ -1,0 +1,74 @@
+// The fonts there are, and which thickness each one can show. Plain data: no DOM, so that the edits
+// of a design can ask it.
+
+import type { TextItem } from '#lib/doc/types.ts';
+
+export type FontRef = TextItem['font'];
+
+/** A variable font has a range, a font made of single files only these. */
+export type Weights = { min: number; max: number } | readonly number[];
+
+export type FontInfo = FontRef & {
+  /** The name that CSS and the canvas know it by. */
+  css: string;
+  weights: Weights;
+  italic: boolean;
+};
+
+const builtin = (
+  family: string,
+  min: number,
+  max: number,
+  italic = false,
+  css = `${family} Variable`
+): FontInfo => ({ source: 'builtin', family, css, weights: { min, max }, italic });
+
+/** Their files are imported in `faces.css`. */
+export const BUILTIN_FONTS: readonly FontInfo[] = [
+  builtin('Inter', 100, 900, true),
+  builtin('Montserrat', 100, 900, true),
+  builtin('Raleway', 100, 900, true),
+  builtin('Nunito', 200, 900, true),
+  builtin('Oswald', 200, 700),
+  builtin('Playfair Display', 400, 900, true),
+  builtin('Lora', 400, 700, true),
+  builtin('Roboto Slab', 100, 900),
+  builtin('Cinzel', 400, 900),
+  builtin('Dancing Script', 400, 700),
+  builtin('Caveat', 400, 700),
+  builtin('Fredoka', 300, 700),
+  builtin('Comfortaa', 300, 700),
+  builtin('JetBrains Mono', 100, 800, true)
+];
+
+/** Shows a text whose own font is missing. */
+export const FALLBACK_FONT = BUILTIN_FONTS[0]!;
+
+export const findFont = ({ source, family }: FontRef): FontInfo | undefined =>
+  BUILTIN_FONTS.find((font) => font.source === source && font.family === family);
+
+/** The font that draws: the one of the reference, or the fallback. */
+export const fontFor = (ref: FontRef) => findFont(ref) ?? FALLBACK_FONT;
+
+/** The thinnest and the boldest that the font has. */
+export function weightRange(weights: Weights): { min: number; max: number } {
+  if (!('min' in weights)) return { min: Math.min(...weights), max: Math.max(...weights) };
+  return weights;
+}
+
+/** The nearest thickness that the font has, so that the browser never has to fake one. */
+export function fitWeight({ weights }: FontInfo, weight: number): number {
+  if ('min' in weights) return Math.min(weights.max, Math.max(weights.min, weight));
+  return weights.reduce((best, next) =>
+    Math.abs(next - weight) < Math.abs(best - weight) ? next : best
+  );
+}
+
+export const regularWeight = (font: FontInfo) => fitWeight(font, 400);
+export const boldWeight = (font: FontInfo) => fitWeight(font, 700);
+
+/** Whether the font can show a text bolder than usual. */
+export const hasBold = (font: FontInfo) => boldWeight(font) > regularWeight(font);
+
+export const isBold = (font: FontInfo, weight: number) =>
+  hasBold(font) && fitWeight(font, weight) >= Math.min(600, boldWeight(font));

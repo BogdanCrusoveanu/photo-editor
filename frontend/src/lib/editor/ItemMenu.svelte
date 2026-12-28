@@ -9,6 +9,7 @@
     commands,
     lockLabel,
     selectedPhoto,
+    selectedText,
     type Command,
     type CommandId,
     type Shell
@@ -44,6 +45,7 @@
     ...(selectedPhoto(store)
       ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
       : []),
+    ...(selectedText(store) ? [entry('editText'), 'separator' as const] : []),
     ...(commands.useAsFrame.isEnabled(store) ? [entry('useAsFrame'), 'separator' as const] : []),
     entry('cut'),
     entry('copy'),

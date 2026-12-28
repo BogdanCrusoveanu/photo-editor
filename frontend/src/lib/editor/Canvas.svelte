@@ -24,6 +24,12 @@
 
   const store = getEditor();
   let controller = $state.raw<StageController>();
+  let container: HTMLDivElement | undefined;
+
+  /** As if the wheel had turned over the canvas, for what lies on top of it. */
+  export function wheel(event: WheelEvent) {
+    container?.dispatchEvent(new WheelEvent('wheel', event));
+  }
 
   export function fit() {
     controller?.fit();
@@ -50,6 +56,7 @@
   }
 
   function stage(node: HTMLDivElement) {
+    container = node;
     const created = new StageController(node, {
       store,
       onview: (view) => (store.view = view),
@@ -91,6 +98,7 @@
     'relative size-full touch-none select-none overflow-hidden overscroll-none bg-bg',
     store.tool === 'hand' && 'cursor-grab active:cursor-grabbing',
     store.tool === 'shape' && 'cursor-crosshair',
+    store.tool === 'text' && 'cursor-text',
     store.tool === 'select' && store.adjusting !== null && 'cursor-move'
   ]}
 >

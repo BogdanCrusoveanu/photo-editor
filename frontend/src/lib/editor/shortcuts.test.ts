@@ -212,7 +212,8 @@ describe('showing the keys', () => {
       'Select tool',
       'Hand tool',
       'Hold for the hand tool',
-      'Shape tool'
+      'Shape tool',
+      'Text tool'
     ]);
     expect(searchShortcuts('nothing like this')).toEqual([]);
   });

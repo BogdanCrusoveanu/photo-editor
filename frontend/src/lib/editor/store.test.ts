@@ -172,7 +172,7 @@ describe('selection', () => {
     const store = new EditorStore(sample());
     store.commit('Add', (doc) => addItems(doc, [createText({ id: 'c' })]));
     store.selection = ['c'];
-    store.mode = { kind: 'editText', id: 'c' };
+    store.mode = { kind: 'editText', id: 'c', isNew: false };
     store.undo();
     expect(store.selection).toEqual([]);
     expect(store.mode).toEqual({ kind: 'normal' });

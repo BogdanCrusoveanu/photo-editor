@@ -18,7 +18,7 @@ export function sliding<T = number>(
   return {
     onpreview(value) {
       if (!start) {
-        if (store.adjusting === null) store.begin(label);
+        if (store.mode.kind === 'normal') store.begin(label);
         start = store.doc;
       }
       const from = start;
@@ -26,12 +26,12 @@ export function sliding<T = number>(
     },
     oncommit() {
       start = null;
-      if (store.adjusting === null) store.end(label);
+      if (store.mode.kind === 'normal') store.end(label);
     },
     oncancel() {
       const from = start;
       start = null;
-      if (store.adjusting === null) store.cancel();
+      if (store.mode.kind === 'normal') store.cancel();
       else if (from) store.preview(() => from);
     }
   };
