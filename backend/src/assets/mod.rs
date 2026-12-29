@@ -13,6 +13,7 @@ use crate::error::ApiError;
 pub use list::AssetPage;
 pub use name::name_key;
 pub(crate) use name::{MAX_NAME_CHARS, check as check_name};
+pub(crate) use routes::serve;
 pub use routes::{Asset, AssetKind, routes};
 
 /// Bytes taken by the user's photos and fonts, which count against the quota.

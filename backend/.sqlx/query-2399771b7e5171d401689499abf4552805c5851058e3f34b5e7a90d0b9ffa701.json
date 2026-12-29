@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, family, weight_min, weight_max, italic AS \"italic: bool\", byte_size,\n                  created_at\n           FROM fonts WHERE user_id = $1\n           ORDER BY family, weight_min, weight_max, italic",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "family",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "family"
+          }
+        }
+      },
+      {
+        "name": "weight_min",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "weight_min"
+          }
+        }
+      },
+      {
+        "name": "weight_max",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "weight_max"
+          }
+        }
+      },
+      {
+        "name": "italic: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "italic"
+          }
+        }
+      },
+      {
+        "name": "byte_size",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "byte_size"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2399771b7e5171d401689499abf4552805c5851058e3f34b5e7a90d0b9ffa701"
+}

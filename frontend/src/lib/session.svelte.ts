@@ -2,6 +2,7 @@
 
 import { ApiError, get, patch, post } from './api/client.ts';
 import type { User } from './api/generated/User.ts';
+import { ownFonts } from './fonts/own.svelte.ts';
 
 /** `undefined` until the server has been asked. */
 let user = $state.raw<User | null | undefined>(undefined);
@@ -38,6 +39,7 @@ export const session = {
   async logout() {
     await post('/api/auth/logout', undefined, { signIn: false });
     user = null;
+    ownFonts.reset();
   },
   async rename(displayName: string) {
     user = await patch<User>('/api/account', { displayName });
@@ -48,5 +50,6 @@ export const session = {
   async deleteAccount(password: string) {
     await post('/api/account/delete', { password });
     user = null;
+    ownFonts.reset();
   }
 };

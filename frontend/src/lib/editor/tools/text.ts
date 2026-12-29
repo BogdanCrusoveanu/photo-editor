@@ -5,6 +5,7 @@ import { addItems } from '#lib/doc/ops.ts';
 import { fitText, newText } from '#lib/doc/textItems.ts';
 import type { Measure } from '#lib/doc/textLayout.ts';
 import type { DesignDoc, TextItem } from '#lib/doc/types.ts';
+import { ownFonts } from '#lib/fonts/own.svelte.ts';
 import { cssFont, isFontReady, loadFont } from '#lib/fonts/registry.ts';
 import type { EditorStore } from '../store.svelte.ts';
 
@@ -30,7 +31,8 @@ export function fitTextItem(item: TextItem): TextItem {
 
 /**
  * Has the store fit every text that an edit changes. One whose font is not there yet is fitted when
- * it arrives, without an undo step of its own.
+ * it arrives, without an undo step of its own. So are the texts of a font that the user adds. Returns
+ * a function that stops the latter.
  */
 export function fitTexts(store: EditorStore) {
   /** Items that could not be measured, wherever the history holds them. */
@@ -82,6 +84,15 @@ export function fitTexts(store: EditorStore) {
       return fitted;
     });
   };
+
+  // Its texts were perhaps changed while another font stood in for it.
+  return ownFonts.onchange((added) => {
+    for (const item of store.doc.items) {
+      if (item.kind === 'text' && item.font.source === 'own' && added.has(item.font.family)) {
+        later(item);
+      }
+    }
+  });
 }
 
 /** Adds a text around a point of the design, and lets the user type it. */

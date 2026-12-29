@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM fonts\n           WHERE user_id = $1 AND family = $2 AND weight_min = $3 AND weight_max = $4\n             AND italic = $5\n           RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fonts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b4d8f95e2968c2f4d9cbae555a4422f37c4f528935c93d7a1bb58524441ee458"
+}

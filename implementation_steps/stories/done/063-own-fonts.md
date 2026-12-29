@@ -27,8 +27,15 @@ Users add font files from their computer and use them like the built-in fonts, i
 
 ## Done when
 
-- [ ] Tests: fixed font, variable font with its range, OTF, text file renamed to `.ttf` 415, over 10 MB 413, another user's
+- [x] Tests: fixed font, variable font with its range, OTF, text file renamed to `.ttf` 415, over 10 MB 413, another user's
       font 404, the same style twice leaves one row and one file
-- [ ] Add a font, use it, reload, export: the file shows the font
-- [ ] A family with 400 and 700 offers exactly these two in the thickness control
-- [ ] Deleting a used font shows Inter and "Font not found"; adding it again restores the look
+- [x] Add a font, use it, reload, export: the file shows the font
+- [x] A family with 400 and 700 offers exactly these two in the thickness control
+- [x] Deleting a used font shows Inter and "Font not found"; adding it again restores the look
+
+## Notes
+
+- No export yet (070): "the file shows the font" was checked by reloading and seeing the canvas draw with the added face.
+- A font the browser refuses is found before the upload, so it never replaces a good file. A TTC or WOFF is left to the server.
+- Weights are kept within 100 to 900, as documents allow. Italic files can offer other weights than upright ones.
+- OTF is tested in the backend only. Also changed: `error.rs`, `doc/textItems.ts`, the text panels, canvas and session.

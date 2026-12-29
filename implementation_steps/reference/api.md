@@ -103,6 +103,9 @@ sent. White = keep. The image and the mask are never written to disk.
 | `GET /api/fonts/{id}/file` | font bytes, cached like photos |
 | `DELETE /api/fonts/{id}` | 204 |
 
+The weights of a font are kept within 100 to 900, which is what a design can ask for. A 101st file answers 413
+`QUOTA_EXCEEDED`; replacing one of the 100 still works.
+
 ## Designs
 
 `DesignSummary = { id, name, width, height, shape, revision, hasThumbnail, createdAt, updatedAt }`, `Design = DesignSummary & { doc }`;

@@ -24,8 +24,10 @@
     fontFor,
     hasBold,
     isBold,
-    weightRange
+    weightRange,
+    weightsOf
   } from '#lib/fonts/registry.ts';
+  import { ownFonts } from '#lib/fonts/own.svelte.ts';
   import Button from '#lib/ui/Button.svelte';
   import ColorField from '#lib/ui/ColorField.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
@@ -54,22 +56,27 @@
   const same = <T,>(read: (item: TextItem) => T) =>
     shown.every((item) => read(item) === read(first));
   const sameFont = $derived(same((item) => `${item.font.source}:${item.font.family}`));
-  const missing = $derived(shown.filter((item) => !findFont(item.font)));
+  const missing = $derived(
+    // Not before it is known which fonts the user has.
+    shown.filter((item) => !findFont(item.font) && (item.font.source !== 'own' || ownFonts.listed))
+  );
   const missingNames = $derived([...new Set(missing.map((item) => item.font.family))].join(', '));
   const colors = $derived(colorsOf(store.doc));
   // As Bold and Italic toggle: only the texts whose font has that style count.
-  const boldable = $derived(shown.filter((item) => hasBold(fontFor(item.font))));
+  const boldable = $derived(shown.filter((item) => hasBold(fontFor(item.font), item.italic)));
   const slantable = $derived(shown.filter((item) => fontFor(item.font).italic));
 
   // Thickness: of all the fonts together. Each text takes the nearest that its own has.
-  const fonts = $derived(shown.map((item) => fontFor(item.font)));
-  /** The thicknesses of a font without a range, when all texts have that one font. */
+  const offered = $derived(shown.map((item) => weightsOf(fontFor(item.font), item.italic)));
+  /** The thicknesses of a font without a range, when all texts have that one font and style. */
   const fixed = $derived.by(() => {
-    const { weights } = fonts[0]!;
-    return sameFont && !('min' in weights) ? [...weights].sort((a, b) => a - b) : null;
+    const weights = offered[0]!;
+    return sameFont && same((item) => item.italic) && !('min' in weights)
+      ? [...weights].sort((a, b) => a - b)
+      : null;
   });
-  const lightest = $derived(Math.min(...fonts.map((font) => weightRange(font.weights).min)));
-  const heaviest = $derived(Math.max(...fonts.map((font) => weightRange(font.weights).max)));
+  const lightest = $derived(Math.min(...offered.map((weights) => weightRange(weights).min)));
+  const heaviest = $derived(Math.max(...offered.map((weights) => weightRange(weights).max)));
   const oneWeight = $derived(lightest === heaviest);
   const weight = $derived(shared(shown.map((item) => item.weight)));
   const shownWeight = $derived(Number.isNaN(weight) ? first.weight : weight);
@@ -166,7 +173,7 @@
     <Slider
       label="Thickness"
       value={fixed
-        ? fixed.indexOf(fitWeight(fonts[0]!, shownWeight))
+        ? fixed.indexOf(fitWeight(fontFor(first.font), shownWeight, first.italic))
         : Math.min(heaviest, Math.max(lightest, shownWeight))}
       min={fixed ? 0 : lightest}
       max={fixed ? fixed.length - 1 : heaviest}
@@ -187,7 +194,7 @@
       label="Bold"
       shortcut={keysOf('bold')}
       pressed={boldable.length > 0 &&
-        boldable.every((item) => isBold(fontFor(item.font), item.weight))}
+        boldable.every((item) => isBold(fontFor(item.font), item.weight, item.italic))}
       disabled={!editable || boldable.length === 0}
       onclick={() => commands.bold.run(store)}
     >

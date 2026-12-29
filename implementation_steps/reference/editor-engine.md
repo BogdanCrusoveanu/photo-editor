@@ -123,6 +123,8 @@ off for good, and Mod while it is held. Nudges, typed numbers and pinches do not
   item, so the canvas goes on showing the text. `store.end` removes a text that was left empty.
 - Fonts are in `lib/fonts/`: `catalog.ts` is plain data, `registry.ts` loads them. Whatever draws a whole design awaits
   `loadFontsOf(doc.items)` first.
+- The user's fonts are in `own.svelte.ts`, which hands them to the catalog. Until their list is here, a text with one is
+  not drawn. `ownFonts.onchange` tells the canvas to redraw, and `fitTexts` to fit the texts of an added family.
 
 ## Images
 

@@ -7,6 +7,7 @@ import { Shape } from 'konva/lib/Shape.js';
 import { Stage } from 'konva/lib/Stage.js';
 import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
+import { ownFonts } from '#lib/fonts/own.svelte.ts';
 import { loadFontsOf } from '#lib/fonts/registry.ts';
 import type { DesignDoc, Fill } from '#lib/doc/types.ts';
 import { commands } from '../commands.ts';
@@ -407,6 +408,12 @@ export class StageController {
     const redraw = () => this.stage.batchDraw();
     document.fonts?.addEventListener('loadingdone', redraw, { signal });
     document.fonts?.addEventListener('loadingerror', redraw, { signal });
+    // A font of the user's came or went.
+    const stop = ownFonts.onchange(() => {
+      if (this.doc) void loadFontsOf(this.doc.items).then(redraw);
+      redraw();
+    });
+    signal.addEventListener('abort', stop);
   }
 
   /** One finger with the shape tool. False for what more fingers do, which is as with any tool. */

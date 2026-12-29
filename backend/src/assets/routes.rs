@@ -405,7 +405,7 @@ async fn thumbnail(
 }
 
 /// Streams a stored file. It never changes, so the browser may keep it, but only for this user.
-async fn serve(
+pub(crate) async fn serve(
     path: PathBuf,
     mime: String,
     etag: String,

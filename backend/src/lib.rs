@@ -4,6 +4,7 @@ pub mod config;
 pub mod db;
 pub mod designs;
 pub mod error;
+pub mod fonts;
 mod page;
 pub mod state;
 
@@ -38,6 +39,7 @@ pub fn build_app(state: AppState) -> Router {
         .nest("/account", auth::account_routes())
         .nest("/assets", assets::routes())
         .nest("/designs", designs::routes())
+        .nest("/fonts", fonts::routes())
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .layer(auth::session_layer(&state.config, state.db.clone()));

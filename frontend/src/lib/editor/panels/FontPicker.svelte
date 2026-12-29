@@ -4,15 +4,12 @@
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { Command, Popover } from 'bits-ui';
+  import { addFonts, chooseFonts, FONT_RULE } from '#lib/fonts/add.ts';
+  import FontsDialog from '#lib/fonts/FontsDialog.svelte';
+  import { sampleWhenSeen } from '#lib/fonts/sampleWhenSeen.ts';
   import { recentFonts } from '#lib/fonts/recent.svelte.ts';
-  import {
-    cssFont,
-    listFonts,
-    loadFont,
-    regularWeight,
-    type FontInfo,
-    type FontRef
-  } from '#lib/fonts/registry.ts';
+  import Button from '#lib/ui/Button.svelte';
+  import { listFonts, type FontInfo, type FontRef } from '#lib/fonts/registry.ts';
 
   type Props = {
     /** `null` when the texts have different fonts. */
@@ -24,6 +21,17 @@
   let { value, disabled = false, onchoose }: Props = $props();
 
   let open = $state(false);
+  let managing = $state(false);
+
+  async function add() {
+    open = false;
+    await addFonts(await chooseFonts());
+  }
+
+  function manage() {
+    open = false;
+    managing = true;
+  }
 
   const keyOf = ({ source, family }: FontRef) => `${source}:${family}`;
   const current = $derived(value ? value.family : 'Mixed');
@@ -34,25 +42,16 @@
       .map((key) => all.find((font) => keyOf(font) === key))
       .filter((font) => font !== undefined);
     const rest = all.filter((font) => !recent.includes(font));
+    const own = rest.filter((font) => font.source === 'own');
     return [
       { name: 'Latest used', fonts: recent },
-      { name: recent.length ? 'All fonts' : 'Fonts', fonts: rest }
+      { name: 'Your fonts', fonts: own },
+      {
+        name: recent.length || own.length ? 'All fonts' : 'Fonts',
+        fonts: rest.filter((font) => font.source !== 'own')
+      }
     ].filter(({ fonts }) => fonts.length > 0);
   });
-
-  const style = (font: FontInfo) =>
-    cssFont({ font, size: 16, weight: regularWeight(font), italic: false });
-
-  /** A font is loaded when its row comes into view. */
-  const load = (font: FontInfo) => (row: HTMLElement) => {
-    const seen = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      seen.disconnect();
-      void loadFont(font, regularWeight(font), false, font.family);
-    });
-    seen.observe(row);
-    return () => seen.disconnect();
-  };
 
   function choose(font: FontInfo) {
     open = false;
@@ -92,7 +91,7 @@
                         keywords={[font.family]}
                         onSelect={() => choose(font)}
                       >
-                        <span class="text-base" style:font={style(font)} {@attach load(font)}>
+                        <span class="text-base" {@attach sampleWhenSeen(font, 16, font.family)}>
                           {font.family}
                         </span>
                         {#if value && keyOf(value) === keyOf(font)}<Check size={16} />{/if}
@@ -104,7 +103,16 @@
             </Command.Viewport>
           </Command.List>
         </Command.Root>
+        <div class="mt-1 flex flex-col gap-1 border-t border-border pt-2">
+          <div class="flex gap-1">
+            <Button onclick={add}>Add font</Button>
+            <Button onclick={manage}>Manage fonts</Button>
+          </div>
+          <p class="ui-label">{FONT_RULE}</p>
+        </div>
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>
 </div>
+
+<FontsDialog bind:open={managing} />

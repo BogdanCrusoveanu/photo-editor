@@ -81,8 +81,10 @@ pub enum ApiError {
     QuotaExceeded,
     #[error("This image type is not supported.")]
     UnsupportedImage,
-    #[error("This font type is not supported.")]
-    UnsupportedFont,
+    #[error("{0}")]
+    UnsupportedFont(&'static str),
+    #[error("You have too many font files. Delete one of your fonts first.")]
+    TooManyFonts,
     #[error("Some fields are not valid.")]
     ValidationFailed(BTreeMap<String, String>),
     #[error("Too many attempts. Wait a moment and try again.")]
@@ -116,7 +118,8 @@ impl ApiError {
             Self::ImageTooLarge => ErrorCode::ImageTooLarge,
             Self::QuotaExceeded => ErrorCode::QuotaExceeded,
             Self::UnsupportedImage => ErrorCode::UnsupportedImage,
-            Self::UnsupportedFont => ErrorCode::UnsupportedFont,
+            Self::UnsupportedFont(_) => ErrorCode::UnsupportedFont,
+            Self::TooManyFonts => ErrorCode::QuotaExceeded,
             Self::ValidationFailed(_) => ErrorCode::ValidationFailed,
             Self::RateLimited => ErrorCode::RateLimited,
             Self::CutoutBusy => ErrorCode::CutoutBusy,
@@ -134,10 +137,10 @@ impl ApiError {
             Self::EmailTaken | Self::RevisionConflict | Self::AssetInUse { .. } => {
                 StatusCode::CONFLICT
             }
-            Self::FileTooLarge | Self::ImageTooLarge | Self::QuotaExceeded => {
+            Self::FileTooLarge | Self::ImageTooLarge | Self::QuotaExceeded | Self::TooManyFonts => {
                 StatusCode::PAYLOAD_TOO_LARGE
             }
-            Self::UnsupportedImage | Self::UnsupportedFont => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::UnsupportedImage | Self::UnsupportedFont(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::ValidationFailed(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::RateLimited | Self::CutoutBusy => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,

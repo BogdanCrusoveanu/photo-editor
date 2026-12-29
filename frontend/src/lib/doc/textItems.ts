@@ -70,13 +70,15 @@ export function setFont(doc: DesignDoc, ids: readonly string[], { source, family
   if (!font) return doc;
   return updateTexts(doc, ids, (item) => ({
     font: { source, family },
-    weight: fitWeight(font, item.weight),
+    weight: fitWeight(font, item.weight, item.italic && font.italic),
     italic: item.italic && font.italic
   }));
 }
 
 export const setWeight = (doc: DesignDoc, ids: readonly string[], weight: number) =>
-  updateTexts(doc, ids, (item) => ({ weight: fitWeight(fontFor(item.font), weight) }));
+  updateTexts(doc, ids, (item) => ({
+    weight: fitWeight(fontFor(item.font), weight, item.italic)
+  }));
 
 export const setTextStyle = (
   doc: DesignDoc,
@@ -97,12 +99,14 @@ export const setOutline = (
 
 /** Bold for all that have it, unless all of those are bold already. Locked texts do not count. */
 export function toggleBold(doc: DesignDoc, ids: readonly string[]) {
-  const able = textsOf(doc, ids).filter((item) => canEdit(item) && hasBold(fontFor(item.font)));
-  const all = able.every((item) => isBold(fontFor(item.font), item.weight));
+  const able = textsOf(doc, ids).filter(
+    (item) => canEdit(item) && hasBold(fontFor(item.font), item.italic)
+  );
+  const all = able.every((item) => isBold(fontFor(item.font), item.weight, item.italic));
   return updateTexts(doc, ids, (item) => {
     const font = fontFor(item.font);
-    if (!hasBold(font)) return {};
-    return { weight: all ? regularWeight(font) : boldWeight(font) };
+    if (!hasBold(font, item.italic)) return {};
+    return { weight: all ? regularWeight(font, item.italic) : boldWeight(font, item.italic) };
   });
 }
 
@@ -110,7 +114,10 @@ export function toggleBold(doc: DesignDoc, ids: readonly string[]) {
 export function toggleItalic(doc: DesignDoc, ids: readonly string[]) {
   const able = textsOf(doc, ids).filter((item) => canEdit(item) && fontFor(item.font).italic);
   const italic = !able.every((item) => item.italic);
-  return updateTexts(doc, ids, (item) => (fontFor(item.font).italic ? { italic } : {}));
+  return updateTexts(doc, ids, (item) => {
+    const font = fontFor(item.font);
+    return font.italic ? { italic, weight: fitWeight(font, item.weight, italic) } : {};
+  });
 }
 
 const fillColors = (fill: Fill) =>

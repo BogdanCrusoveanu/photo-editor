@@ -10,6 +10,8 @@
   import type { Design } from '#lib/api/generated/Design.ts';
   import { APP_NAME } from '#lib/app.ts';
   import type { DesignDoc } from '#lib/doc/types.ts';
+  import { addFonts, isFontFile } from '#lib/fonts/add.ts';
+  import { ownFonts } from '#lib/fonts/own.svelte.ts';
   import { readClipboard } from '#lib/intake/clipboard.ts';
   import { dropTarget } from '#lib/intake/drop.ts';
   import { pickFiles } from '#lib/intake/pick.ts';
@@ -49,7 +51,9 @@
   // Read once: the page builds a new shell for another design.
   // svelte-ignore state_referenced_locally
   const store = setEditor(new EditorStore(doc));
-  fitTexts(store);
+  onDestroy(fitTexts(store));
+  // Also those that were added elsewhere since the last time.
+  void ownFonts.refresh();
   // svelte-ignore state_referenced_locally
   let name = $state(design.name);
 
@@ -143,7 +147,10 @@
   const targetOf = (event: DragEvent) => photos.targetAt(canvas!.pointAt(event));
 
   function dropFiles(files: File[], event: DragEvent) {
-    photos.addFiles(files, targetOf(event));
+    const fonts = files.filter(isFontFile);
+    const others = files.filter((file) => !isFontFile(file));
+    if (fonts.length > 0) void addFonts(fonts);
+    if (others.length > 0) photos.addFiles(others, targetOf(event));
   }
 
   /** A photo from the panel. */
