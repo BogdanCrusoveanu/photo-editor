@@ -20,6 +20,12 @@ Photos can be brightened, recoloured, framed with a border and lifted with a sha
 
 ## Done when
 
-- [ ] Tests: known pixels for each slider at -100, 0 and 100; transparency unchanged
-- [ ] The slider stays responsive with a 12-megapixel photo
-- [ ] A shadow looks the same at 25% and 200% zoom and in the export, on a cutout PNG and on a circle photo
+- [x] Tests: known pixels for each slider at -100, 0 and 100; transparency unchanged
+- [x] The slider stays responsive with a 12-megapixel photo
+- [x] A shadow looks the same at 25% and 200% zoom and in the export, on a cutout PNG and on a circle photo
+
+## Notes
+
+- Export does not exist yet: shadows were compared by drawing with `drawItem` at 25%, 100% and 200%. 070 awaits `full`.
+- A look is the adjustments, border and shadow. Shapes and texts get the shadow section too.
+- Also new: `lib/doc/look.ts`, `render/adjusted.ts` (cache and worker queue), `editor/look.svelte.ts` (copied look).

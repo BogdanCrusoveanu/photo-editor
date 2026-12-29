@@ -3,11 +3,13 @@
 import type { Component } from 'svelte';
 import type { Item } from '#lib/doc/types.ts';
 import type { Shell } from '../commands.ts';
+import AdjustSection from './AdjustSection.svelte';
 import ArrangeSection from './ArrangeSection.svelte';
 import DesignSection from './DesignSection.svelte';
 import FillSection from './FillSection.svelte';
 import LookSection from './LookSection.svelte';
 import PhotoSection from './PhotoSection.svelte';
+import ShadowSection from './ShadowSection.svelte';
 import ShapeSection from './ShapeSection.svelte';
 import SizeSection from './SizeSection.svelte';
 import StrokeSection from './StrokeSection.svelte';
@@ -49,7 +51,17 @@ export const sections: readonly Section[] = [
     component: TextSection
   },
   { id: 'fill', appliesTo: shapes, component: FillSection },
-  { id: 'stroke', appliesTo: shapes, component: StrokeSection },
+  {
+    id: 'adjust',
+    appliesTo: (items) => some(items) && items.every((i) => i.kind === 'photo'),
+    component: AdjustSection
+  },
+  {
+    id: 'stroke',
+    appliesTo: (items) => some(items) && items.every((i) => i.kind !== 'text'),
+    component: StrokeSection
+  },
+  { id: 'shadow', appliesTo: some, component: ShadowSection },
   { id: 'size', appliesTo: some, component: SizeSection },
   { id: 'arrange', appliesTo: some, component: ArrangeSection },
   { id: 'look', appliesTo: some, component: LookSection }

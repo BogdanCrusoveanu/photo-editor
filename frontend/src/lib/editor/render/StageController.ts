@@ -176,6 +176,7 @@ export class StageController {
     syncItems(this.group, this.nodes, previous, doc, this.images, 1);
     // Drawn again afterwards: a font that could not be had is then drawn with another one.
     if (doc.items !== previous?.items) {
+      this.images.keepAdjusted(new Set(doc.items.map((item) => item.id)));
       void loadFontsOf(doc.items).then(() => this.stage.batchDraw());
     }
     this.stage.batchDraw();

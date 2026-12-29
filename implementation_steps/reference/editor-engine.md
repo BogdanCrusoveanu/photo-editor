@@ -75,9 +75,11 @@ pixels of the canvas. Zoom range 5% to 1600%.
 - During a drag only the nodes move: by `lib/editor/tools/select.ts`, or by the `Konva.Transformer` for size and rotation.
   The document changes once, at the end. Other panels read live values from `store.live`.
 - After a transform, turn scale into size: `w = node.width() * node.scaleX()`, then set the scale back to 1.
-- If an item has a shadow, draw the item to an offscreen canvas first, then draw that once with the shadow. Shadows then
-  follow transparent PNG edges. Canvas ignores zoom for shadow blur and offset, so multiply both by the current scale.
-- Do not use `ctx.filter`: Safari support is not reliable. Adjust pixels instead (story 061).
+- A shadow is cast by the item painted on an offscreen canvas, so it follows transparent PNG edges
+  (`render/shadow.ts`). Canvas ignores zoom for shadow blur and offset, so both are multiplied by the current scale.
+- Do not use `ctx.filter`: Safari support is not reliable. `render/adjust.ts` changes pixels instead, in a worker.
+- `render/adjusted.ts` keeps the results by photo, values and size, at most 256 MB. `drawItem` asks `images.adjusted` for
+  the size that its context needs, and draws the original until there is one. While values change it is at most 1024 px.
 
 ## Snapping
 
@@ -148,6 +150,9 @@ undo can show them. `sizeOf(assetId)` is the size of a loaded photo; commands ge
 
 `renderDoc(doc, scale)` builds a detached Konva stage with the same `drawItem`, waits for all images and fonts, and
 returns a canvas. Screen, export and thumbnails share this path, so never draw an item anywhere else.
+
+An export uses adjusted photos in full: await `AdjustedImages.full` for each one before drawing, and give `drawItem` an
+`ImageSource` whose `adjusted` returns those.
 
 ## Adding a feature
 

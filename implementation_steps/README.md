@@ -118,7 +118,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | [058](stories/done/058-shape-items.md) | Shape items | 054 | M | done |
 | [059](stories/done/059-collage-layouts.md) | Collage layouts | 051, 053 | L | done |
 | [060](stories/done/060-text-items.md) | Text: font, colour, size, thickness | 054 | L | done |
-| [061](stories/todo/061-photo-styling.md) | Photo adjustments, borders, shadows | 051, 054 | L | todo |
+| [061](stories/done/061-photo-styling.md) | Photo adjustments, borders, shadows | 051, 054 | L | done |
 | [062](stories/todo/062-grouping.md) | Group items | 052, 057 | M | todo |
 | [063](stories/todo/063-own-fonts.md) | Add your own fonts | 020, 060 | M | todo |
 

@@ -4,8 +4,10 @@
 import { placeImage } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { Fill, Item, PhotoItem, ShapeSpec, Stroke, TextItem } from '#lib/doc/types.ts';
+import { isNeutral } from './adjust.ts';
 import { drawText, textOverhang } from './drawText.ts';
 import type { ImageSource } from './imageCache.ts';
+import { paintWithShadow } from './shadow.ts';
 
 const FRAME_GREY = '#e4e6e9';
 const FRAME_INK = '#5b626b';
@@ -61,12 +63,15 @@ export function drawItem(
     return;
   }
   const note = item.kind === 'photo' ? noteOn(item, images, hints) : null;
+  const paint = (own: CanvasRenderingContext2D) => paintItem(own, item, images, note);
   // Paint that lies on other paint, at less than full opacity, would let it show through.
   const layered = (item.stroke?.width ?? 0) > 0 || note !== null;
-  if (ctx.globalAlpha < 1 && layered) {
-    drawAsOne(ctx, item.w, item.h, (own) => paintItem(own, item, images, note));
+  if (item.shadow) {
+    paintWithShadow(ctx, item.shadow, item.w, item.h, paint);
+  } else if (ctx.globalAlpha < 1 && layered) {
+    drawAsOne(ctx, item.w, item.h, paint);
   } else {
-    paintItem(ctx, item, images, note);
+    paint(ctx);
   }
 }
 
@@ -78,7 +83,9 @@ function paintText(ctx: CanvasRenderingContext2D, item: TextItem) {
     own.restore();
   };
   // Also here: the outline must not show through letters that are see-through with the item.
-  if (ctx.globalAlpha < 1 && (item.stroke?.width ?? 0) > 0) {
+  if (item.shadow) {
+    paintWithShadow(ctx, item.shadow, item.w, item.h, paint, textOverhang(item));
+  } else if (ctx.globalAlpha < 1 && (item.stroke?.width ?? 0) > 0) {
     drawAsOne(ctx, item.w, item.h, paint, textOverhang(item));
   } else {
     paint(ctx);
@@ -183,6 +190,26 @@ export function placedPhoto({ content, w, h }: PhotoItem, images: ImageSource) {
   return { image, box: placeImage(w, h, image.naturalWidth, image.naturalHeight, content) };
 }
 
+/**
+ * What to draw of a placed photo: the original, or it adjusted, in the size that this context needs.
+ * Either one goes into the same box.
+ */
+export function photoPixels(
+  ctx: CanvasRenderingContext2D,
+  { id, content, adjust }: PhotoItem,
+  images: ImageSource,
+  { image, box }: NonNullable<ReturnType<typeof placedPhoto>>
+): CanvasImageSource {
+  if (!content || !images.adjusted) return image;
+  // Also asked when all is zero, so that what was adjusted before is let go. No size matters then.
+  let needed = 0;
+  if (!isNeutral(adjust)) {
+    const { a, b } = ctx.getTransform();
+    needed = Math.max(box.w, box.h) * Math.hypot(a, b);
+  }
+  return images.adjusted(id, content.assetId, image, adjust, needed) ?? image;
+}
+
 function drawPhoto(
   ctx: CanvasRenderingContext2D,
   item: PhotoItem,
@@ -191,8 +218,8 @@ function drawPhoto(
 ) {
   const placed = placedPhoto(item, images);
   if (placed) {
-    const { image, box } = placed;
-    ctx.drawImage(image, box.x, box.y, box.w, box.h);
+    const { box } = placed;
+    ctx.drawImage(photoPixels(ctx, item, images, placed), box.x, box.y, box.w, box.h);
     return;
   }
   // An empty frame, or one whose photo is on its way or could not be loaded.

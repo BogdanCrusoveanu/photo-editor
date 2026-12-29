@@ -11,6 +11,7 @@ import {
   resetPosition,
   setFit
 } from '#lib/doc/photos.ts';
+import { applyLook, lookOf, photosOf } from '#lib/doc/look.ts';
 import {
   areLocked,
   canDelete,
@@ -29,6 +30,7 @@ import { textsOf, toggleBold, toggleItalic } from '#lib/doc/textItems.ts';
 import type { DesignDoc, Lock, PhotoItem, TextItem } from '#lib/doc/types.ts';
 import type { MenuChoices } from '#lib/ui/MenuItems.svelte';
 import { duplicateSelection } from './clipboard.ts';
+import { copiedLook } from './look.svelte.ts';
 import type { EditorStore, Tool } from './store.svelte.ts';
 import { addText } from './tools/text.ts';
 
@@ -418,6 +420,27 @@ export const commands = {
       const size = shell.photoSize(photo.content.assetId);
       if (size) store.change('Match photo ratio', (doc) => matchRatio(doc, photo.id, size));
       else shell.report('This photo is not loaded yet, so its ratio is not known. Try again.');
+    }
+  },
+  copyLook: {
+    id: 'copyLook',
+    label: 'Copy look',
+    isEnabled: (store) => photosOf(store.doc, store.selection).length === 1,
+    run: (store) => {
+      const [photo] = photosOf(store.doc, store.selection);
+      if (photo) copiedLook.current = lookOf(photo);
+    }
+  },
+  pasteLook: {
+    id: 'pasteLook',
+    label: 'Paste look',
+    isEnabled: (store) => {
+      const look = copiedLook.current;
+      return look !== null && applyLook(store.doc, store.selection, look) !== store.doc;
+    },
+    run: (store) => {
+      const look = copiedLook.current;
+      if (look) store.change('Paste look', (doc) => applyLook(doc, store.selection, look));
     }
   },
   fillDesign: {

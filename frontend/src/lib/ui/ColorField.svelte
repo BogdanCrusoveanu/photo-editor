@@ -14,6 +14,8 @@
     disabled?: boolean;
     /** Colours that are in use already, offered above the recent ones. */
     used?: readonly string[];
+    /** Off for a colour whose opacity is set elsewhere: then it is always `#rrggbb`. */
+    alpha?: boolean;
   };
 
   let {
@@ -21,6 +23,7 @@
     value = $bindable(),
     disabled = false,
     used = [],
+    alpha = true,
     onpreview,
     oncommit,
     oncancel
@@ -56,9 +59,12 @@
     gesture.preview(hsvaToHex(picked));
   }
 
+  /** As this field may have it. */
+  const allowed = (color: string) => (alpha ? color : color.slice(0, 7));
+
   function choose(color: string) {
     draft = null;
-    gesture.preview(color);
+    gesture.preview(allowed(color));
     gesture.commit();
   }
 
@@ -86,7 +92,7 @@
     draft = text;
     // Three digits may be the start of six, so they wait for Enter.
     const color = text.replace('#', '').length >= 6 ? parseHex(text) : null;
-    if (color) gesture.preview(color);
+    if (color) gesture.preview(allowed(color));
   }
 
   function commitHex() {
@@ -94,7 +100,7 @@
       const color = parseHex(draft);
       draft = null;
       if (!color) return gesture.cancel();
-      gesture.preview(color);
+      gesture.preview(allowed(color));
     }
     gesture.commit();
   }
@@ -190,14 +196,16 @@
             onpreview={(h) => pick({ h })}
             oncommit={gesture.commit}
           />
-          <Slider
-            label="Opacity"
-            value={Math.round(hsva.a * 100)}
-            format={(a) => `${a}%`}
-            track="linear-gradient(to right, transparent, {opaque}), repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 12px 12px"
-            onpreview={(a) => pick({ a: a / 100 })}
-            oncommit={gesture.commit}
-          />
+          {#if alpha}
+            <Slider
+              label="Opacity"
+              value={Math.round(hsva.a * 100)}
+              format={(a) => `${a}%`}
+              track="linear-gradient(to right, transparent, {opaque}), repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 12px 12px"
+              onpreview={(a) => pick({ a: a / 100 })}
+              oncommit={gesture.commit}
+            />
+          {/if}
           <div class="flex items-center gap-2">
             <input
               class="ui-input"

@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The stroke of the selected shapes, drawn inside their edge. A width of 0 is none, which keeps
-  // the colour for the next one.
+  // The stroke of the selected shapes and photos, which photos call their border, drawn inside the
+  // edge. A width of 0 is none, which keeps the colour for the next one.
 
   import { canEdit, updateItems } from '#lib/doc/ops.ts';
   import { MAX_SIDE } from '#lib/doc/presets.ts';
-  import type { DesignDoc, ShapeItem, Stroke } from '#lib/doc/types.ts';
+  import type { DesignDoc, PhotoItem, ShapeItem, Stroke } from '#lib/doc/types.ts';
   import ColorField from '#lib/ui/ColorField.svelte';
   import NumberField from '#lib/ui/NumberField.svelte';
   import { sliding } from '../sliding.ts';
@@ -19,7 +19,8 @@
   const ids = store.selection;
 
   const editable = $derived(items.some(canEdit));
-  const shown = $derived((editable ? items.filter(canEdit) : items) as ShapeItem[]);
+  const shown = $derived((editable ? items.filter(canEdit) : items) as (ShapeItem | PhotoItem)[]);
+  const name = $derived(shown.every((item) => item.kind === 'photo') ? 'Border' : 'Stroke');
   const widths = $derived(shown.map((item) => item.stroke?.width ?? 0));
   const width = $derived(shared(widths));
   // That of a stroke that shows, before one that was turned down to nothing.
@@ -30,24 +31,28 @@
 
   const apply = (doc: DesignDoc, change: (stroke: Stroke) => Stroke) =>
     updateItems(doc, ids, (item) =>
-      item.kind === 'shape' ? { stroke: change(item.stroke ?? { width: 0, color: '#000000' }) } : {}
+      item.kind === 'text' ? {} : { stroke: change(item.stroke ?? { width: 0, color: '#000000' }) }
     );
-  const resize = sliding(store, 'Change stroke', (doc, width) =>
+  // The panel makes this section anew for another selection, so the word for it stays too.
+  const label = store.doc.items.every((item) => !ids.includes(item.id) || item.kind === 'photo')
+    ? 'Change border'
+    : 'Change stroke';
+  const resize = sliding(store, label, (doc, width) =>
     apply(doc, (stroke) => ({ ...stroke, width }))
   );
-  const paint = sliding<string>(store, 'Change stroke', (doc, color) =>
+  const paint = sliding<string>(store, label, (doc, color) =>
     apply(doc, (stroke) => ({ ...stroke, color }))
   );
 </script>
 
 <div
   role="group"
-  aria-label="Stroke"
+  aria-label={name}
   class="flex flex-col items-start gap-2"
   title={editable ? undefined : 'Locked. Unlock to change it.'}
 >
   <NumberField
-    label="Stroke width"
+    label="{name} width"
     value={Number.isNaN(width) ? widths[0]! : width}
     mixed={Number.isNaN(width)}
     unit="px"
@@ -57,6 +62,6 @@
     {...resize}
   />
   {#if widths.some((width) => width > 0)}
-    <ColorField label="Stroke colour" value={color} disabled={!editable} {...paint} />
+    <ColorField label="{name} colour" value={color} disabled={!editable} {...paint} />
   {/if}
 </div>

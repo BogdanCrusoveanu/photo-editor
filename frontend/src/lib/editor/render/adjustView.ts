@@ -5,7 +5,7 @@ import { Shape } from 'konva/lib/Shape.js';
 import { rotatedBounds } from '#lib/doc/geometry.ts';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { DesignDoc, PhotoItem } from '#lib/doc/types.ts';
-import { applyFlip, drawItem, placedPhoto } from './drawItem.ts';
+import { applyFlip, drawItem, photoPixels, placedPhoto } from './drawItem.ts';
 import type { ImageSource } from './imageCache.ts';
 
 /** How much of the photo shows where its frame hides it. */
@@ -60,11 +60,11 @@ function draw(
 
   const placed = placedPhoto(photo, images);
   if (placed) {
-    const { image, box } = placed;
+    const { box } = placed;
     const paint = () =>
       inFrame(() => {
         ctx.globalAlpha = OUTSIDE;
-        ctx.drawImage(image, box.x, box.y, box.w, box.h);
+        ctx.drawImage(photoPixels(ctx, photo, images, placed), box.x, box.y, box.w, box.h);
       });
 
     // Beside the frame. With "evenodd", a shape is a hole in the box around it. The box comes second:

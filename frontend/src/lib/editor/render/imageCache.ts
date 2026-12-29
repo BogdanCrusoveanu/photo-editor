@@ -1,6 +1,8 @@
 // The photos of one editor, loaded once each, see `editor-engine.md § Images`.
 
 import type { PhotoSize } from '#lib/doc/geometry.ts';
+import type { Adjust } from './adjust.ts';
+import { AdjustedImages } from './adjusted.ts';
 
 export type ImageState = 'loading' | 'ready' | 'failed';
 
@@ -9,6 +11,17 @@ export interface ImageSource {
   /** The loaded photo, or `null` while it is not there. Asking starts the load. */
   get(assetId: string): HTMLImageElement | null;
   state(assetId: string): ImageState;
+  /**
+   * The photo of an item with these values, about `needed` pixels long, or `null` while there is
+   * nothing adjusted to show. Without this, photos are drawn as they are.
+   */
+  adjusted?(
+    itemId: string,
+    assetId: string,
+    image: HTMLImageElement,
+    adjust: Adjust,
+    needed: number
+  ): CanvasImageSource | null;
 }
 
 /** A photo that the editor has already, such as one that was just added from a file. */
@@ -18,6 +31,8 @@ export const assetUrl = (assetId: string) => `/api/assets/${encodeURIComponent(a
 
 export class ImageCache implements ImageSource {
   private entries = new Map<string, { image: HTMLImageElement; state: ImageState }>();
+
+  private readonly adjustments = new AdjustedImages(() => this.onchange());
 
   constructor(
     /** A photo has arrived or failed, or is being tried again: draw again. */
@@ -39,6 +54,21 @@ export class ImageCache implements ImageSource {
     return this.entries.get(assetId)?.state ?? 'loading';
   }
 
+  adjusted(
+    itemId: string,
+    assetId: string,
+    image: HTMLImageElement,
+    adjust: Adjust,
+    needed: number
+  ) {
+    return this.adjustments.get(itemId, assetId, image, adjust, needed);
+  }
+
+  /** Lets go of the adjusted photos of items that the design no longer has. */
+  keepAdjusted(itemIds: ReadonlySet<string>) {
+    this.adjustments.keep(itemIds);
+  }
+
   /** Its own size, or `null` while it is not there. */
   sizeOf(assetId: string): PhotoSize | null {
     const image = this.get(assetId);
@@ -55,6 +85,7 @@ export class ImageCache implements ImageSource {
   destroy() {
     for (const { image } of this.entries.values()) image.onload = image.onerror = null;
     this.entries.clear();
+    this.adjustments.destroy();
   }
 
   private load(assetId: string) {

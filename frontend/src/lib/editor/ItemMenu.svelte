@@ -45,6 +45,9 @@
     ...(selectedPhoto(store)
       ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
       : []),
+    ...(commands.copyLook.isEnabled(store) || commands.pasteLook.isEnabled(store)
+      ? [entry('copyLook'), entry('pasteLook'), 'separator' as const]
+      : []),
     ...(selectedText(store) ? [entry('editText'), 'separator' as const] : []),
     ...(commands.useAsFrame.isEnabled(store) ? [entry('useAsFrame'), 'separator' as const] : []),
     entry('cut'),
