@@ -137,3 +137,26 @@ export function toPx(value: number, unit: Unit, dpi: number): number {
 export function fromPx(px: number, unit: Unit, dpi: number): number {
   return unit === 'px' ? px : (px / dpi) * PER_INCH[unit];
 }
+
+/**
+ * Where `frame` comes to be when whatever changed `from` into `to` is done to it too: a move, a
+ * resize along the axes of `from`, and a turn. A shear that this would need is left out.
+ */
+export function carryFrame(frame: RotatedBox, from: RotatedBox, to: RotatedBox): RotatedBox {
+  const origin = { x: 0, y: 0 };
+  const change = (point: Point) => {
+    const local = rotatePoint(point, origin, -from.rotation);
+    const scaled = { x: (local.x * to.w) / from.w, y: (local.y * to.h) / from.h };
+    return rotatePoint(scaled, origin, to.rotation);
+  };
+  const centre = change({ x: frame.x - from.x, y: frame.y - from.y });
+  const along = change(rotatePoint({ x: 1, y: 0 }, origin, frame.rotation));
+  const down = change(rotatePoint({ x: 0, y: 1 }, origin, frame.rotation));
+  return {
+    x: to.x + centre.x,
+    y: to.y + centre.y,
+    w: frame.w * Math.hypot(along.x, along.y),
+    h: frame.h * Math.hypot(down.x, down.y),
+    rotation: normalizeAngle((Math.atan2(along.y, along.x) * 180) / Math.PI)
+  };
+}

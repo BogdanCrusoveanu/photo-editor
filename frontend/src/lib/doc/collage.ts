@@ -1,6 +1,7 @@
 // Collage layouts, and the edits that make and change a collage. A cell is a photo item with `cell`
 // set. Its frame comes from the layout, the gap and the padding, see `applyCollage`.
 
+import { tidyGroups } from './groups.ts';
 import { createPhoto } from './create.ts';
 import { canEdit, canTransform, same, updateItems } from './ops.ts';
 import type { DesignDoc, Item, PhotoItem } from './types.ts';
@@ -227,7 +228,7 @@ export function chooseLayout(doc: DesignDoc, layoutId: string): DesignDoc {
   });
 
   const collage = { ...(doc.collage ?? spacingFor(doc)), layoutId };
-  const items = [...rest.toSpliced(at, 0, ...filled), ...extra];
+  const items = tidyGroups([...rest.toSpliced(at, 0, ...filled), ...extra]);
   const next = applyCollage({ ...doc, collage, items });
   return same(next, doc) ? doc : next;
 }

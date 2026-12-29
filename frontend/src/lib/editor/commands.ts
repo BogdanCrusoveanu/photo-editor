@@ -3,6 +3,7 @@
 
 import { alignItems, distributeItems, type Alignment } from '#lib/doc/align.ts';
 import type { PhotoSize, Point } from '#lib/doc/geometry.ts';
+import { enteredGroup, group, groupsOf, ungroupItems, withGroups } from '#lib/doc/groups.ts';
 import {
   addFrame,
   fillDesign,
@@ -317,7 +318,9 @@ export const commands = {
     label: 'Select all',
     isEnabled: (store) => selectable(store).length > 0,
     run: (store) => {
-      store.selection = selectable(store).map((item) => item.id);
+      const ids = selectable(store).map((item) => item.id);
+      // Of a group all members, as a click takes them.
+      store.selection = withGroups(store.doc, ids);
     }
   },
   selectNone: {
@@ -329,7 +332,10 @@ export const commands = {
       // Escape gives up what is open first.
       if (store.adjusting !== null) store.cancel();
       else if (store.tool === 'shape' || store.tool === 'text') store.tool = 'select';
-      else store.selection = [];
+      else if (enteredGroup(store.doc, store.selection) !== null) {
+        // Back from one member to its group.
+        store.selection = withGroups(store.doc, store.selection);
+      } else store.selection = [];
     }
   },
   addPhotos: {
@@ -461,6 +467,13 @@ export const commands = {
   backward: reorder('backward', 'Send backward', 'backward'),
   toFront: reorder('toFront', 'Bring to front', 'front'),
   toBack: reorder('toBack', 'Send to back', 'back'),
+  group: arrange('group', 'Group', group),
+  ungroup: {
+    id: 'ungroup',
+    label: 'Ungroup',
+    isEnabled: (store) => groupsOf(store.doc, store.selection).size > 0,
+    run: (store) => store.commit('Ungroup', (doc) => ungroupItems(doc, store.selection))
+  },
   alignLeft: align('alignLeft', 'Align left', 'left'),
   alignCenter: align('alignCenter', 'Align centre', 'center'),
   alignRight: align('alignRight', 'Align right', 'right'),

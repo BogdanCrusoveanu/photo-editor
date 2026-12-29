@@ -1,8 +1,9 @@
-// Lining up and spacing out the selected items. Each takes their bounding boxes, leaves hidden ones
-// out, and moves only those that their lock allows.
+// Lining up and spacing out the selected items. Each takes their bounding boxes, one for a whole
+// group, leaves hidden ones out, and moves only those that their lock allows.
 
 import { rotatedBounds, uniteBoxes, type Box } from './geometry.ts';
-import { canTransform, itemsOf, updateItems } from './ops.ts';
+import { unitsOf } from './groups.ts';
+import { canTransform, updateItems } from './ops.ts';
 import type { DesignDoc, Item } from './types.ts';
 
 export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
@@ -19,10 +20,23 @@ const ALIGNMENTS = {
 
 const SIZE = { x: 'w', y: 'h' } as const;
 
-const boxesOf = (doc: DesignDoc, ids: readonly string[]) =>
-  itemsOf(doc, ids)
-    .filter((item) => item.visible)
-    .map((item) => ({ item, box: rotatedBounds(item) }));
+/** What is lined up as one: a group of which all members are selected, or a single item. */
+function boxesOf(doc: DesignDoc, ids: readonly string[]) {
+  const selected = new Set(ids);
+  return unitsOf(doc.items)
+    .flatMap((unit) => {
+      if (unit.every((item) => selected.has(item.id))) return [unit];
+      return unit.filter((item) => selected.has(item.id)).map((item) => [item]);
+    })
+    .flatMap((items) => {
+      const shown = items.filter((item) => item.visible);
+      return shown.length > 0 ? [{ items, box: uniteBoxes(shown.map(rotatedBounds))! }] : [];
+    });
+}
+
+/** The items that alignment moves as one, for each thing that it sees among these. */
+export const alignUnits = (doc: DesignDoc, ids: readonly string[]) =>
+  boxesOf(doc, ids).map(({ items }) => items);
 
 function shift(doc: DesignDoc, axis: 'x' | 'y', by: ReadonlyMap<string, number>) {
   return updateItems(doc, [...by.keys()], (item: Item) => ({
@@ -38,7 +52,10 @@ export function alignItems(doc: DesignDoc, ids: readonly string[], to: Alignment
   const design: Box = { x: 0, y: 0, w: doc.width, h: doc.height };
   const around = boxes.length === 1 ? design : uniteBoxes(boxes.map(({ box }) => box))!;
   const at = (box: Box) => box[axis] + share * box[SIZE[axis]];
-  return shift(doc, axis, new Map(boxes.map(({ item, box }) => [item.id, at(around) - at(box)])));
+  const by = boxes.flatMap(({ items, box }) =>
+    items.map((item) => [item.id, at(around) - at(box)] as const)
+  );
+  return shift(doc, axis, new Map(by));
 }
 
 /**
@@ -55,14 +72,14 @@ export function distributeItems(doc: DesignDoc, ids: readonly string[], axis: 'x
   const by = new Map<string, number>();
   let from = 0;
   for (let i = 1; i < boxes.length; i++) {
-    if (i < boxes.length - 1 && canTransform(boxes[i]!.item)) continue;
+    if (i < boxes.length - 1 && boxes[i]!.items.some(canTransform)) continue;
     const start = boxes[from]!.box;
     const between = boxes.slice(from + 1, i);
     const filled = between.reduce((sum, { box }) => sum + box[size], 0);
     const gap = (boxes[i]!.box[axis] - start[axis] - start[size] - filled) / (between.length + 1);
     let at = start[axis] + start[size] + gap;
-    for (const { item, box } of between) {
-      by.set(item.id, at - box[axis]);
+    for (const { items, box } of between) {
+      for (const item of items) by.set(item.id, at - box[axis]);
       at += box[size] + gap;
     }
     from = i;

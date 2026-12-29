@@ -2,6 +2,7 @@
 // the same document when nothing changed. Locks are checked here, see `document-model.md § Lock rules`.
 
 import { normalizeAngle } from './geometry.ts';
+import { dissolveSingles, unitsOf } from './groups.ts';
 import { cutName } from './names.ts';
 import type { DesignDoc, Item, Lock, PhotoItem, ShapeItem, TextItem } from './types.ts';
 
@@ -37,7 +38,7 @@ export function addItems(doc: DesignDoc, items: readonly Item[], index = doc.ite
 export function removeItems(doc: DesignDoc, ids: readonly string[]): DesignDoc {
   const wanted = new Set(ids);
   const items = doc.items.filter((item) => !(wanted.has(item.id) && canDelete(item)));
-  return items.length === doc.items.length ? doc : { ...doc, items };
+  return items.length === doc.items.length ? doc : { ...doc, items: dissolveSingles(items) };
 }
 
 /**
@@ -135,40 +136,83 @@ export function resizeItem(
   return updateItems(doc, [id], frame);
 }
 
+type Direction = 'front' | 'back' | 'forward' | 'backward';
+
 /**
  * Changes the stacking order. A number is the place among the items that do not move, 0 at the back.
- * The moved items keep their order.
+ * The moved items keep their order. A whole group moves past the others as one, and they past it.
+ * Some members of a group move only within it.
  */
 export function reorderItems(
   doc: DesignDoc,
   ids: readonly string[],
-  to: 'front' | 'back' | 'forward' | 'backward' | number
+  to: Direction | number
 ): DesignDoc {
   if (Number.isNaN(to)) return doc;
   const wanted = new Set(ids);
-  const moving = doc.items.filter((item) => wanted.has(item.id));
-  const rest = doc.items.filter((item) => !wanted.has(item.id));
+  const isWanted = (item: Item) => wanted.has(item.id);
 
-  let items: Item[];
-  if (to === 'forward' || to === 'backward') {
-    items = [...doc.items];
-    // Walk from the side they move to, so that neighbours do not pass each other.
-    const step = to === 'forward' ? 1 : -1;
-    for (let n = 0; n < items.length; n++) {
-      const i = to === 'forward' ? items.length - 1 - n : n;
-      const item = items[i]!;
-      const next = items[i + step];
-      if (wanted.has(item.id) && next && !wanted.has(next.id)) {
-        items[i] = next;
-        items[i + step] = item;
-      }
-    }
-  } else {
-    const index = to === 'front' ? rest.length : to === 'back' ? 0 : to;
-    items = rest.toSpliced(Math.max(0, index), 0, ...moving);
-  }
+  // First within the groups that move only in part.
+  let below = 0;
+  const units = unitsOf(doc.items).map((unit) => {
+    const start = below;
+    below += unit.filter((item) => !isWanted(item)).length;
+    if (unit.every(isWanted) || !unit.some(isWanted)) return unit;
+    return moved(unit, isWanted, typeof to === 'number' ? to - start : to);
+  });
+
+  // Then the whole ones among each other.
+  const isWhole = (unit: Item[]) => unit.every(isWanted);
+  const place = typeof to === 'number' ? unitPlace(units, isWhole, isWanted, to) : to;
+  const items = moved(units, isWhole, place).flat();
 
   return items.every((item, i) => item === doc.items[i]) ? doc : { ...doc, items };
+}
+
+/** The list with some entries at another place. A number counts the entries that stay. */
+function moved<T>(list: T[], isMoving: (entry: T) => boolean, to: Direction | number): T[] {
+  if (to === 'forward' || to === 'backward') {
+    const result = [...list];
+    // Walk from the side they move to, so that neighbours do not pass each other.
+    const step = to === 'forward' ? 1 : -1;
+    for (let n = 0; n < result.length; n++) {
+      const i = to === 'forward' ? result.length - 1 - n : n;
+      const entry = result[i]!;
+      const next = result[i + step];
+      if (isMoving(entry) && next !== undefined && !isMoving(next)) {
+        result[i] = next;
+        result[i + step] = entry;
+      }
+    }
+    return result;
+  }
+  const rest = list.filter((entry) => !isMoving(entry));
+  const index = to === 'front' ? rest.length : to === 'back' ? 0 : to;
+  return rest.toSpliced(Math.max(0, index), 0, ...list.filter(isMoving));
+}
+
+/**
+ * How many of the units that stay are below a place that is counted in items. A place inside a group
+ * goes to the far side of it, seen from where the items come from.
+ */
+function unitPlace(
+  units: Item[][],
+  isMoving: (unit: Item[]) => boolean,
+  isWanted: (item: Item) => boolean,
+  to: number
+) {
+  const staying = units.filter((unit) => !isMoving(unit));
+  let items = 0;
+  let index = 0;
+  for (const unit of staying) {
+    const size = unit.filter((item) => !isWanted(item)).length;
+    if (items + size > to) break;
+    items += size;
+    index++;
+  }
+  if (items >= to || index === staying.length) return index;
+  const from = units.findIndex(isMoving);
+  return from > units.indexOf(staying[index]!) ? index : index + 1;
 }
 
 /** Every item can be locked and unlocked, whatever its lock is now. */

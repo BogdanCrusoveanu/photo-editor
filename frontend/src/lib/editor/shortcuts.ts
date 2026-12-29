@@ -62,7 +62,9 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
       { command: 'backward', keys: ['Mod+['], repeats: true },
       { command: 'toFront', keys: ['Mod+Shift+]'] },
       { command: 'toBack', keys: ['Mod+Shift+['] },
-      { command: 'toggleLock', keys: ['Mod+Shift+L'] }
+      { command: 'toggleLock', keys: ['Mod+Shift+L'] },
+      { command: 'group', keys: ['Mod+G'] },
+      { command: 'ungroup', keys: ['Mod+Shift+G'] }
     ]
   },
   {

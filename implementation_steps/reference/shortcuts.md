@@ -65,6 +65,7 @@ on one that was clicked. After a click the others stay shortcuts, so that the ar
 | Add to the selection, or take out | Mod+Space, Mod+Enter / Mod+click |
 | Reorder | Space on the grip lifts, Up, Down, Home and End move, Space drops, Escape cancels / drag the row |
 | Rename | F2 / double-click |
+| Open or close a group | its arrow / double-click on the row |
 | Choose how it is locked | Shift+F10 or the menu key on the lock / right-click on the lock |
 
 While a row is lifted, shortcuts without Mod do nothing. One with Mod works, and ends the move if it changes the list.
@@ -82,6 +83,8 @@ A finger drags a row by its grip only, and scrolls the list elsewhere.
 | Drag a corner | Resize with ratio. Shift frees the ratio, Alt resizes from the centre |
 | Drag a side | Resize one side |
 | Drag the round handle | Rotate. Shift snaps to 15° |
+| Click or tap a group | Select all of it |
+| Double-click a member of a group | Select it alone; Escape goes back to the group |
 | Double-click a photo | Adjust it inside its frame |
 | Double-click or double tap a text | Type in it. A press elsewhere finishes |
 | Click or tap with the text tool | Add a text there and type in it |

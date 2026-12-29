@@ -15,6 +15,8 @@
     nameOf: (item: T) => string;
     /** The rows that are picked. They move together. */
     selected: ReadonlySet<string>;
+    /** Rows that go along with a row that is moved, such as those below a heading. */
+    partsOf?: (key: string) => readonly string[];
     onpick: (key: string, keys: PickKeys) => void;
     /** The index is the place among the rows that do not move, 0 at the top. */
     onmove: (keys: string[], index: number) => void;
@@ -33,6 +35,7 @@
     keyOf,
     nameOf,
     selected,
+    partsOf = () => [],
     onpick,
     onmove,
     onrename,
@@ -124,7 +127,9 @@
   });
 
   function start(lead: string, by: Move['by']) {
-    const lifted = selected.has(lead) ? keys.filter((key) => selected.has(key)) : [lead];
+    const picked = selected.has(lead) ? selected : new Set([lead]);
+    const along = new Set([...picked].flatMap((key) => [key, ...partsOf(key)]));
+    const lifted = keys.filter((key) => along.has(key));
     move = { keys: lifted, lead, before: placeOf(keys, lifted, lead), by, all: keys };
   }
 
@@ -144,8 +149,11 @@
   function describe({ keys: lifted, lead, before }: Move) {
     const name = nameOf(items[keys.indexOf(lead)]!);
     const place = indexOfPlace(keys, lifted, before) + lifted.indexOf(lead) + 1;
+    // What goes along with a row is not counted beside it.
+    const parts = new Set(lifted.flatMap(partsOf));
+    const more = lifted.filter((key) => key !== lead && !parts.has(key)).length;
     return {
-      what: lifted.length > 1 ? `${name} and ${lifted.length - 1} more` : name,
+      what: more > 0 ? `${name} and ${more} more` : name,
       where: `position ${place} of ${keys.length}`
     };
   }
@@ -197,7 +205,9 @@
       const all = rows();
       const index = Math.max(0, Math.min(all.length - 1, all.indexOf(row) + steps));
       const next = all[index]!;
-      cells(next)[cells(row).indexOf(target)]?.focus();
+      // Not every row has as many cells.
+      const along = cells(next);
+      along[Math.min(cells(row).indexOf(target), along.length - 1)]?.focus();
       if (event.shiftKey) onpick(next.dataset.row!, { range: true, toggle: false });
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();

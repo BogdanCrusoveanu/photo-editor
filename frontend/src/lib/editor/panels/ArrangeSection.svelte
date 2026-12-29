@@ -9,6 +9,7 @@
   import AlignLeft from '@lucide/svelte/icons/align-start-vertical';
   import DistributeX from '@lucide/svelte/icons/align-horizontal-distribute-center';
   import DistributeY from '@lucide/svelte/icons/align-vertical-distribute-center';
+  import { alignUnits } from '#lib/doc/align.ts';
   import { canTransform } from '#lib/doc/ops.ts';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { commands, type Command, type CommandId } from '../commands.ts';
@@ -31,12 +32,17 @@
     ['distributeX', DistributeX],
     ['distributeY', DistributeY]
   ] as const;
-  // Hidden items take no part.
-  const visible = $derived(items.filter((item) => item.visible));
+  // A whole group is one, and hidden items take no part, except as members of one.
+  const units = $derived(
+    alignUnits(
+      store.doc,
+      items.map((item) => item.id)
+    )
+  );
   /** Spacing out needs three. */
-  const rows = $derived(visible.length > 2 ? [aligns, distributes] : [aligns]);
-  const title = $derived(visible.length > 1 ? 'Align' : 'Align to the design');
-  const locked = $derived(visible.length > 0 && !visible.some(canTransform));
+  const rows = $derived(units.length > 2 ? [aligns, distributes] : [aligns]);
+  const title = $derived(units.length > 1 ? 'Align' : 'Align to the design');
+  const locked = $derived(units.length > 0 && !units.flat().some(canTransform));
 </script>
 
 <div role="group" aria-label={title} title={locked ? 'Locked. Unlock to align.' : undefined}>

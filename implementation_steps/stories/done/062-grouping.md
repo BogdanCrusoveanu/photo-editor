@@ -17,6 +17,11 @@ Several items can be kept together and handled as one.
 
 ## Done when
 
-- [ ] Tests: members stay next to each other after every reorder; a group with one member left is dissolved
-- [ ] Moving, scaling and rotating a group keeps the arrangement, in one undo entry
-- [ ] A locked member of a moving group stays in place
+- [x] Tests: members stay next to each other after every reorder; a group with one member left is dissolved
+- [x] Moving, scaling and rotating a group keeps the arrangement, in one undo entry
+- [x] A locked member of a moving group stays in place
+
+## Notes
+
+- Also changed: reorder, align and collage edits, so that they keep groups whole, and `SortableList` (`partsOf`).
+- Hidden members move with their group. The X, Y, W, H fields still set each selected item, as for any selection.

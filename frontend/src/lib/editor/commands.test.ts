@@ -335,3 +335,24 @@ test('align and distribute are one undo step each', () => {
   expect(store.doc).toBe(before);
   expect(store.canUndo).toBe(false);
 });
+
+test('Escape goes from one member back to its group, then selects nothing', () => {
+  const items = ['a', 'b'].map((id) => createShape({ id, groupId: 'g' }));
+  const store = new EditorStore(createDoc({ items }));
+  store.selection = ['b'];
+  commands.selectNone.run(store);
+  expect(store.selection).toEqual(['b', 'a']);
+  commands.selectNone.run(store);
+  expect(store.selection).toEqual([]);
+});
+
+test('select all takes all members of a group, also a hidden and a locked one', () => {
+  const items = [
+    createShape({ id: 'a', groupId: 'g' }),
+    createShape({ id: 'b', groupId: 'g', visible: false }),
+    createShape({ id: 'c', groupId: 'g', lock: 'all' })
+  ];
+  const store = new EditorStore(createDoc({ items }));
+  commands.selectAll.run(store);
+  expect(store.selection).toEqual(['a', 'b', 'c']);
+});

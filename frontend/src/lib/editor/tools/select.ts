@@ -4,6 +4,7 @@
 
 import { swapCells } from '#lib/doc/collage.ts';
 import {
+  carryFrame,
   normalizeAngle,
   rotatedBounds,
   rotatePoint,
@@ -12,6 +13,7 @@ import {
   type Point,
   type RotatedBox
 } from '#lib/doc/geometry.ts';
+import { enteredGroup, withGroups } from '#lib/doc/groups.ts';
 import {
   canEdit,
   canTransform,
@@ -102,6 +104,8 @@ type Gesture =
       /** The items of the nodes and the box around them, as they were before. */
       items: Item[];
       box: RotatedBox;
+      /** The hidden members, as they will be. */
+      hidden: Item[];
       turned: boolean;
     }
   | {
@@ -313,6 +317,28 @@ export class SelectTool {
 
   private movable = (node: Shape) => canTransform(itemOf(node)) && itemOf(node).visible;
 
+  /**
+   * The hidden members of the groups of these nodes. They have no part in the handles or in snapping,
+   * but change with their group when a drag ends, or its arrangement would be lost.
+   */
+  private hiddenWith(nodes: readonly Shape[]): Item[] {
+    const groups = new Set(nodes.flatMap((node) => itemOf(node).groupId ?? []));
+    const selected = new Set(this.store.selection);
+    return this.store.doc.items.filter(
+      (item) =>
+        !item.visible &&
+        item.groupId !== null &&
+        groups.has(item.groupId) &&
+        selected.has(item.id) &&
+        canTransform(item)
+    );
+  }
+
+  /** What a click on this item selects: it, or all of its group. */
+  private unit(item: Item): string[] {
+    return withGroups(this.store.doc, [item.id]);
+  }
+
   /** A point of the canvas, as one of the design. */
   private toDesign({ x, y }: Point): Point {
     const zoom = this.stage.scaleX();
@@ -420,7 +446,7 @@ export class SelectTool {
     this.pointer = from;
     // Selected at once, so that it can be dragged. With Shift or Alt the release decides.
     if (!shift && !alt && !hits.some((item) => before.includes(item.id))) {
-      store.selection = hits.slice(0, 1).map((item) => item.id);
+      store.selection = hits[0] ? this.unit(hits[0]) : [];
     }
   }
 
@@ -456,6 +482,11 @@ export class SelectTool {
     const item = itemsAt(store.doc, this.toDesign(at))[0];
     // With Shift or Alt the taps can have left it, or gone to what is behind it.
     if (!item || !store.selection.includes(item.id)) return;
+    // The first double-click on a group goes into it.
+    if (item.groupId !== null && enteredGroup(store.doc, store.selection) !== item.groupId) {
+      store.selection = [item.id];
+      return;
+    }
     if (item.kind === 'photo' && item.content) store.adjustPhoto(item.id);
     else if (item.kind === 'text' && canEdit(item)) store.editText(item.id);
   }
@@ -471,7 +502,9 @@ export class SelectTool {
     this.cancel();
     const hits = itemsAt(store.doc, this.toDesign(at));
     if (hits.length === 0) return 'canvas';
-    if (!hits.some((item) => store.selection.includes(item.id))) store.selection = [hits[0]!.id];
+    if (!hits.some((item) => store.selection.includes(item.id))) {
+      store.selection = this.unit(hits[0]!);
+    }
     return 'selection';
   }
 
@@ -482,7 +515,8 @@ export class SelectTool {
     // With both fingers inside the box, their middle is too.
     const box = boxAround(nodes.map(frameOf));
     if (!isInside(box, this.toDesign(from))) return false;
-    this.gesture = { kind: 'pinch', nodes, items: nodes.map(itemOf), box, turned: false };
+    const items = nodes.map(itemOf);
+    this.gesture = { kind: 'pinch', nodes, items, hidden: [], box, turned: false };
     this.startDoc = this.store.doc;
     this.transformer.nodes([]);
     return true;
@@ -494,17 +528,19 @@ export class SelectTool {
     const { nodes, items, box } = gesture;
     const start = this.toDesign(from);
     const end = this.toDesign(to);
+    // Also not past what a hidden member can follow.
+    const all = [...items, ...this.hiddenWith(nodes)];
     const by = Math.min(
       Math.max(
         scale,
-        ...items.map((item) =>
+        ...all.map((item) =>
           Math.max(
             MIN_SIDE / Math.min(item.w, item.h),
             item.kind === 'text' ? MIN_SIZE / item.size : 0
           )
         )
       ),
-      ...items.map((item) => (item.kind === 'text' ? MAX_SIZE / item.size : Infinity))
+      ...all.map((item) => (item.kind === 'text' ? MAX_SIZE / item.size : Infinity))
     );
     const turn = snapTurn(box.rotation, rotation);
     gesture.turned = turn !== 0;
@@ -522,12 +558,13 @@ export class SelectTool {
         rotation: normalizeAngle(was.rotation + turn)
       };
     };
-    nodes.forEach((node, i) => {
-      const item = items[i]!;
+    const followed = (item: Item): Item => {
       const next = { ...item, ...follow(item) };
       if (next.kind === 'text') next.size = clampSize(next.size * by);
-      node.setAttrs(itemAttrs(next));
-    });
+      return next;
+    };
+    nodes.forEach((node, i) => node.setAttrs(itemAttrs(followed(items[i]!))));
+    gesture.hidden = this.hiddenWith(nodes).map(followed);
     this.pointer = to;
     this.store.live = { ...follow(box), kind: 'pinch', pointer: to };
     this.stage.batchDraw();
@@ -537,7 +574,8 @@ export class SelectTool {
     const { gesture } = this;
     if (gesture?.kind !== 'pinch') return;
     this.gesture = null;
-    this.commitFrames(gesture.turned ? 'Resize and rotate' : 'Resize', gesture.nodes);
+    const label = gesture.turned ? 'Resize and rotate' : 'Resize';
+    this.commitFrames(label, gesture.nodes, gesture.hidden);
     this.finish();
   }
 
@@ -551,8 +589,8 @@ export class SelectTool {
     }
     // What is dragged joins the selection, if no selected item is under the pointer.
     if (!hits.some((item) => store.selection.includes(item.id))) {
-      const id = hits[0]!.id;
-      store.selection = shift ? [...store.selection, id] : [id];
+      const ids = this.unit(hits[0]!);
+      store.selection = shift ? [...new Set([...store.selection, ...ids])] : ids;
     }
     // Others that are selected with it can still move.
     const grabbed = hits.find((item) => store.selection.includes(item.id));
@@ -694,7 +732,8 @@ export class SelectTool {
       h: Math.abs(b.y - a.y)
     };
     const touched = itemsTouching(this.store.doc, box).map((item) => item.id);
-    this.store.selection = [...base, ...touched.filter((id) => !base.includes(id))];
+    const added = withGroups(this.store.doc, touched).filter((id) => !base.includes(id));
+    this.store.selection = [...base, ...added];
     this.store.live = {
       kind: 'marquee',
       x: box.x + box.w / 2,
@@ -707,36 +746,58 @@ export class SelectTool {
     this.overlay.batchDraw();
   }
 
-  private click({ hits, shift, alt }: Press) {
+  private click({ hits, shift, alt, before }: Press) {
     const { store } = this;
     const top = hits[0];
     if (shift) {
       if (!top) return;
+      const ids = this.unit(top);
       store.selection = store.selection.includes(top.id)
-        ? store.selection.filter((id) => id !== top.id)
-        : [...store.selection, top.id];
+        ? store.selection.filter((id) => !ids.includes(id))
+        : [...new Set([...store.selection, ...ids])];
     } else if (alt) {
-      // One deeper than what is selected here, and from the back to the front again.
-      const at = hits.findIndex((item) => store.selection.includes(item.id));
-      const next = hits[(at + 1) % hits.length];
-      store.selection = next ? [next.id] : [];
+      // One deeper than what is selected here, and from the back to the front again. A group is one.
+      const units = hits.filter(
+        (item, i) =>
+          item.groupId === null || hits.findIndex((hit) => hit.groupId === item.groupId) === i
+      );
+      const at = units.findIndex((item) =>
+        this.unit(item).some((id) => store.selection.includes(id))
+      );
+      const next = units[(at + 1) % units.length];
+      store.selection = next ? this.unit(next) : [];
     } else {
-      store.selection = top ? [top.id] : [];
+      // A member that the user has gone to stays alone.
+      const stays = top && before.includes(top.id) && enteredGroup(store.doc, before) !== null;
+      store.selection = !top ? [] : stays ? [top.id] : this.unit(top);
       if (top?.kind === 'photo' && top.content) this.images.retry(top.content.assetId);
     }
   }
 
   private drop({ nodes, ghosts, copy, by }: Extract<Gesture, { kind: 'move' }>) {
     const { store } = this;
-    const ids = nodes.map((node) => itemOf(node).id);
+    const ids = [...nodes.map(itemOf), ...this.hiddenWith(nodes)].map((item) => item.id);
     this.restore(nodes, ghosts);
     if (!copy) {
       store.commit('Move', (doc) => moveItems(doc, ids, by.x, by.y));
       return;
     }
+    // A copy of a group also has the members that are locked in place.
+    const groups = new Set(nodes.flatMap((node) => itemOf(node).groupId ?? []));
+    const also = store.doc.items.filter(
+      (item) =>
+        item.groupId !== null &&
+        groups.has(item.groupId) &&
+        store.selection.includes(item.id) &&
+        !ids.includes(item.id)
+    );
     let copies: string[] = [];
     store.commit('Duplicate', (doc) => {
-      const result = duplicateItems(doc, ids, (item) => ({ x: item.x + by.x, y: item.y + by.y }));
+      const originals = [...ids, ...also.map((item) => item.id)];
+      const result = duplicateItems(doc, originals, (item) => ({
+        x: item.x + by.x,
+        y: item.y + by.y
+      }));
       copies = result.ids;
       return result.doc;
     });
@@ -744,14 +805,16 @@ export class SelectTool {
   }
 
   /** Puts the frames that the nodes now have into the document, as one step. */
-  private commitFrames(label: string, nodes: readonly Shape[]) {
-    const frames = new Map(
-      nodes.map((node) => {
-        const item = itemOf(node);
-        const size = item.kind === 'text' ? { size: round(item.size) } : {};
-        return [item.id, { ...frameOf(node), ...size }];
-      })
-    );
+  private commitFrames(label: string, nodes: readonly Shape[], hidden: readonly Item[] = []) {
+    const sized = (item: Item, frame: RotatedBox) => {
+      const { x, y, w, h, rotation } = frame;
+      const size = item.kind === 'text' ? { size: round(item.size) } : {};
+      return [item.id, { x, y, w, h, rotation, ...size }] as const;
+    };
+    const frames = new Map([
+      ...nodes.map((node) => sized(itemOf(node), frameOf(node))),
+      ...hidden.map((item) => sized(item, item))
+    ]);
     this.restore(nodes);
     this.store.commit(label, (doc) =>
       updateItems(doc, [...frames.keys()], (item) => frames.get(item.id)!)
@@ -803,7 +866,7 @@ export class SelectTool {
         anchor,
         min: frameLimits(
           { width: transformer.width(), height: transformer.height() },
-          items,
+          this.limiting(nodes, anchor),
           anchor
         ),
         centred: false,
@@ -866,12 +929,51 @@ export class SelectTool {
       if (gesture?.kind !== 'transform') return;
       this.gesture = null;
       this.snapped = [];
-      if (gesture.changed) this.commitFrames(gesture.rotate ? 'Rotate' : 'Resize', gesture.nodes);
+      const label = gesture.rotate ? 'Rotate' : 'Resize';
+      if (gesture.changed) this.commitFrames(label, gesture.nodes, this.carried(gesture));
       else this.restore(gesture.nodes);
       // The handles are still in the middle of ending.
       queueMicrotask(() => {
         if (!this.listeners.signal.aborted && !this.gesture) this.finish();
       });
+    });
+  }
+
+  /**
+   * The node that says how a resize or rotation by this handle changed the group, for its hidden
+   * members. A side of a text wraps it anew, which says nothing about that.
+   */
+  private guide(nodes: readonly Shape[], anchor: string) {
+    const wraps = anchor.startsWith('middle');
+    return nodes.find((node) => !wraps || itemOf(node).kind !== 'text');
+  }
+
+  /** What limits a resize: the items of the handles, and the hidden members that will follow. */
+  private limiting(nodes: readonly Shape[], anchor: string): Item[] {
+    const items = nodes.map(itemOf);
+    const hidden = this.guide(nodes, anchor) ? this.hiddenWith(nodes) : [];
+    if (hidden.length === 0) return items;
+    // As they lie in the box of the handles, which is turned with a single item.
+    const turn = this.transformer.rotation();
+    return [...items, ...hidden].map((item) => ({ ...item, rotation: item.rotation - turn }));
+  }
+
+  /** The hidden members, changed as the handles changed the others. */
+  private carried({ nodes, anchor }: Extract<Gesture, { kind: 'transform' }>): Item[] {
+    const node = this.guide(nodes, anchor);
+    const before = node && this.store.doc.items.find(({ id }) => id === itemOf(node).id);
+    if (!node || !before) return [];
+    const after = frameOf(node);
+    return this.hiddenWith(nodes).map((item) => {
+      const frame = carryFrame(item, before, after);
+      // Letters grow only with an even scale. Otherwise the text wraps in its new width.
+      const scale = frame.w / item.w;
+      if (item.kind !== 'text' || Math.abs(frame.h / item.h - scale) > 1e-3) {
+        return { ...item, ...frame };
+      }
+      const size = clampSize(item.size * scale);
+      const by = size / item.size;
+      return { ...item, ...frame, size, w: item.w * by, h: item.h * by };
     });
   }
 

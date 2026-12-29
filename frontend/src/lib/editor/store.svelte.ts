@@ -2,6 +2,7 @@
 
 import { createContext } from 'svelte';
 import type { Point, RotatedBox } from '#lib/doc/geometry.ts';
+import { dissolveSingles } from '#lib/doc/groups.ts';
 import type { ShapeId } from '#lib/doc/presets.ts';
 import type { DesignDoc } from '#lib/doc/types.ts';
 import { History, type HistoryOptions, type Snapshot } from './history.ts';
@@ -192,7 +193,7 @@ export class EditorStore {
       return true;
     }
     // Also one that is locked in place: there would be nothing left of it to see.
-    const items = this.doc.items.filter((other) => other !== item);
+    const items = dissolveSingles(this.doc.items.filter((other) => other !== item));
     this.show({ ...this.doc, items }, this.selection);
     return false;
   }

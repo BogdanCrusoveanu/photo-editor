@@ -75,8 +75,11 @@ function setup(items: Item[], zoom = 1) {
     tool.destroy();
     stage.destroy();
   };
+  const doubleClick = (at: Point) => send(container, 'dblclick', at, {});
+
   return {
     store,
+    doubleClick,
     click,
     down,
     move,
@@ -497,5 +500,138 @@ describe('swapping collage cells', () => {
     const empty = setup(cells());
     await empty.drag({ x: 500, y: 200 }, { x: 200, y: 200 });
     expect(empty.shaking()).toBe('right');
+  });
+});
+
+describe('groups', () => {
+  const grouped = () => [
+    createShape({ id: 'a', x: 100, y: 100, w: 100, h: 100, groupId: 'g' }),
+    createShape({ id: 'b', x: 300, y: 100, w: 100, h: 100, groupId: 'g' }),
+    createShape({ id: 'c', x: 500, y: 500, w: 100, h: 100 })
+  ];
+  const a = { x: 100, y: 100 };
+  const b = { x: 300, y: 100 };
+
+  test('a click selects the group, and a double-click one member', async () => {
+    const { store, click, doubleClick } = setup(grouped());
+    await click(a);
+    expect(store.selection).toEqual(['a', 'b']);
+    await click(a);
+    await doubleClick(a);
+    expect(store.selection).toEqual(['a']);
+    // It stays alone while it is clicked, and another member is the group again.
+    await click(a);
+    expect(store.selection).toEqual(['a']);
+    await click(b);
+    expect(store.selection).toEqual(['b', 'a']);
+  });
+
+  test('a drag moves all members, as one undo step, and a locked one stays', async () => {
+    const items = [...grouped(), createShape({ id: 'd', x: 700, y: 700, groupId: 'g' })];
+    items[1]!.lock = 'position';
+    items[3]!.visible = false;
+    settings.snap = false;
+    const { store, drag, up } = setup(items);
+    await drag(a, { x: 150, y: 120 });
+    await up({ x: 150, y: 120 });
+    const at = store.doc.items.map((item) => [item.id, item.x, item.y]);
+    expect(at).toEqual([
+      ['a', 150, 120],
+      ['b', 300, 100],
+      ['c', 500, 500],
+      // A hidden member goes along.
+      ['d', 750, 720]
+    ]);
+    store.undo();
+    expect(store.doc.items[0]!.x).toBe(100);
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('a dragged copy of a group also has its locked member', async () => {
+    const items = grouped();
+    items[1]!.lock = 'position';
+    const { store, drag, up } = setup(items);
+    await drag(a, { x: 100, y: 300 }, { altKey: true });
+    await up({ x: 100, y: 300 }, { altKey: true });
+    expect(store.doc.items).toHaveLength(5);
+    expect(store.selection).toHaveLength(2);
+  });
+});
+
+describe('scaling and rotating a group', () => {
+  /** `h` is hidden, to the right of the two that show. */
+  const items = () => [
+    box('a', 300, 300, { groupId: 'g' }),
+    box('b', 500, 300, { groupId: 'g' }),
+    box('h', 700, 300, { groupId: 'g', visible: false })
+  ];
+
+  test('a corner keeps the arrangement, also of a hidden member, in one undo step', async () => {
+    settings.snap = false;
+    const { store, drag, up, item, handle, select, undo } = setup(items());
+    select('a', 'b', 'h');
+    // The box is around what shows: 300 × 100 from (250, 250).
+    expect(handle('bottom-right')).toEqual({ x: 550, y: 350 });
+    await drag({ x: 550, y: 350 }, { x: 850, y: 450 });
+    await up({ x: 850, y: 450 });
+    expect(item('a')).toMatchObject({ x: 350, y: 350, w: 200, h: 200 });
+    expect(item('b')).toMatchObject({ x: 750, y: 350, w: 200, h: 200 });
+    expect(item('h')).toMatchObject({ x: 1150, y: 350, w: 200, h: 200 });
+    undo();
+    expect(item('h')).toMatchObject({ x: 700, y: 300, w: 100, h: 100 });
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('a rotation keeps it too', async () => {
+    const { store, drag, up, item, handle, select } = setup(items());
+    select('a', 'b', 'h');
+    const from = handle('rotater');
+    const to = { x: 400 + (300 - from.y), y: 300 };
+    await drag(from, to);
+    await up(to);
+    for (const [id, y] of [
+      ['a', 200],
+      ['b', 400],
+      ['h', 600]
+    ] as const) {
+      expect(item(id).x).toBeCloseTo(400, 0);
+      expect(item(id).y).toBeCloseTo(y, 0);
+      expect(item(id).rotation).toBeCloseTo(90, 0);
+    }
+    expect(store.canUndo).toBe(true);
+  });
+
+  test('a locked member stays', async () => {
+    settings.snap = false;
+    const locked = items();
+    locked[1]!.lock = 'position';
+    const { drag, up, item, handle, select } = setup(locked);
+    select('a', 'b', 'h');
+    await drag(handle('bottom-right'), { x: 450, y: 450 });
+    await up({ x: 450, y: 450 });
+    expect(item('a')).toMatchObject({ w: 200, h: 200 });
+    expect(item('b')).toMatchObject({ x: 500, y: 300, w: 100, h: 100 });
+  });
+});
+
+describe('a hidden member at its limit', () => {
+  const items = () => [
+    box('a', 300, 300, { groupId: 'g' }),
+    box('b', 500, 300, { groupId: 'g' }),
+    box('h', 700, 300, { w: 10, h: 10, groupId: 'g', visible: false })
+  ];
+
+  test('stops a resize of the group, which keeps its arrangement', async () => {
+    settings.snap = false;
+    const { drag, up, item, handle, select } = setup(items());
+    select('a', 'b', 'h');
+    const to = { x: 260, y: 260 };
+    await drag(handle('bottom-right'), to);
+    await up(to);
+    // Down to 0.4 of what it was, where the hidden one has the smallest side.
+    expect(item('a').w).toBeCloseTo(40, 1);
+    expect(item('h').w).toBeCloseTo(4, 1);
+    expect(item('b').x - item('a').x).toBeCloseTo(80, 1);
+    expect(item('h').x - item('a').x).toBeCloseTo(160, 1);
   });
 });

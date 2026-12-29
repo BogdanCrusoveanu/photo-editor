@@ -308,3 +308,12 @@ describe('rewrite', () => {
     expect(store.canUndo).toBe(false);
   });
 });
+
+test('a text that is left empty leaves no group of one behind', () => {
+  const items = [createText({ id: 't', groupId: 'g' }), createShape({ id: 's', groupId: 'g' })];
+  const store = new EditorStore(createDoc({ items }));
+  store.editText('t');
+  store.preview((doc) => updateItems(doc, ['t'], { text: '' }));
+  store.finish();
+  expect(store.doc.items.map((item) => [item.id, item.groupId])).toEqual([['s', null]]);
+});

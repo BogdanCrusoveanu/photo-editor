@@ -41,6 +41,11 @@
   }
 
   const ofCanvas = $derived(commands.unlockAll.isEnabled(store) ? [entry('unlockAll')] : []);
+  const grouping = $derived(
+    (['group', 'ungroup'] as const)
+      .filter((id) => commands[id].isEnabled(store))
+      .map((id) => entry(id))
+  );
   const ofSelection = $derived<MenuItem[]>([
     ...(selectedPhoto(store)
       ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
@@ -50,6 +55,7 @@
       : []),
     ...(selectedText(store) ? [entry('editText'), 'separator' as const] : []),
     ...(commands.useAsFrame.isEnabled(store) ? [entry('useAsFrame'), 'separator' as const] : []),
+    ...(grouping.length > 0 ? [...grouping, 'separator' as const] : []),
     entry('cut'),
     entry('copy'),
     entry('duplicate'),
