@@ -26,6 +26,7 @@
   import { ItemClipboard } from './clipboard.ts';
   import type { Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
+  import ExportDialog from './ExportDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
@@ -160,10 +161,12 @@
   }
 
   let helpOpen = $state(false);
+  let exportOpen = $state(false);
   const shell: Shell = {
     zoomTo: (zoom) => canvas?.zoomTo(zoom),
     fit: () => canvas?.fit(),
     save: () => autosave.saveNow(),
+    export: () => (exportOpen = true),
     showShortcuts: () => (helpOpen = true),
     clipboard: (action) => {
       // Text that is selected on the page would be copied instead.
@@ -350,6 +353,7 @@
 </div>
 
 <ShortcutsDialog bind:open={helpOpen} />
+<ExportDialog bind:open={exportOpen} doc={store.doc} {name} busy={photos.busy} />
 <ConflictDialog {autosave} {name} />
 <ConfirmDialog
   bind:open={confirmStop}

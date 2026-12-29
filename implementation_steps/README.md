@@ -126,7 +126,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
-| [070](stories/todo/070-export.md) | Export as PNG, JPEG or WebP | 050 | M | todo |
+| [070](stories/done/070-export.md) | Export as PNG, JPEG or WebP | 050 | M | done |
 | [071](stories/todo/071-design-thumbnails.md) | Design thumbnails | 044, 070 | S | todo |
 
 ### Phase 7: PNG creator
@@ -159,6 +159,6 @@ Ideas that are not planned yet live in `backlog.md`.
 
 | ID | Bug | Severity | Status |
 |---|---|---|---|
-| [BUG-001](bugs/todo/BUG-001-flaky-autosave-test.md) | An autosave test fails now and then | low | todo |
-| [BUG-002](bugs/todo/BUG-002-tests-fail-from-lowercase-drive.md) | On Windows all frontend tests fail from a lowercase drive letter | low | todo |
-| [BUG-003](bugs/todo/BUG-003-mixed-number-field.md) | A "Mixed" number field ignores the value of the first item | medium | todo |
+| [BUG-001](bugs/done/BUG-001-flaky-autosave-test.md) | An autosave test fails now and then | low | done |
+| [BUG-002](bugs/done/BUG-002-tests-fail-from-lowercase-drive.md) | On Windows all frontend tests fail from a lowercase drive letter | low | done |
+| [BUG-003](bugs/done/BUG-003-mixed-number-field.md) | A "Mixed" number field ignores the value of the first item | medium | done |

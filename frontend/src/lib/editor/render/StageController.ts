@@ -1,7 +1,7 @@
 // Owns the Konva stage of one editor, see `editor-engine.md § Canvas`.
 
 import Konva from 'konva/lib/Core.js';
-import { Group } from 'konva/lib/Group.js';
+import type { Group } from 'konva/lib/Group.js';
 import { Layer } from 'konva/lib/Layer.js';
 import { Shape } from 'konva/lib/Shape.js';
 import { Stage } from 'konva/lib/Stage.js';
@@ -23,9 +23,8 @@ import {
 import { SelectTool, type MenuTarget } from '../tools/select.ts';
 import { ShapeTool } from '../tools/shape.ts';
 import { addText } from '../tools/text.ts';
-import { paintFill } from './drawItem.ts';
 import { ImageCache, type LocalImages } from './imageCache.ts';
-import { syncItems, type ItemNodes } from './items.ts';
+import { createDesignGroup, syncItems, type ItemNodes } from './items.ts';
 import { clampView, fitView, zoomAt, type Size, type View } from './view.ts';
 
 /** The side of one square of the transparent pattern, in CSS pixels. */
@@ -123,21 +122,7 @@ export class StageController {
     this.images = new ImageCache(() => this.stage.batchDraw(), urlOf, imageOf);
     this.stage = new Stage({ container, width: 0, height: 0 });
 
-    this.group = new Group({
-      clipFunc: (ctx) => {
-        if (!this.doc) return;
-        tracePath(ctx, this.doc.shape, this.doc.width, this.doc.height);
-      }
-    });
-    this.group.add(
-      new Shape({
-        listening: false,
-        sceneFunc: (ctx) => {
-          if (!this.doc) return;
-          paintFill(ctx._context, this.doc.background, this.doc.width, this.doc.height);
-        }
-      })
-    );
+    this.group = createDesignGroup(() => this.doc);
     this.content.add(this.group);
     this.underlay.add(new Shape({ sceneFunc: (ctx) => this.drawCheckerboard(ctx._context) }));
     this.outline.add(new Shape({ sceneFunc: (ctx) => this.drawEdge(ctx._context) }));

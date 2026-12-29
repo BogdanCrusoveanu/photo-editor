@@ -90,6 +90,7 @@ export const shortcutGroups: readonly { name: string; shortcuts: readonly Shortc
     name: 'General',
     shortcuts: [
       { command: 'save', keys: ['Mod+S'] },
+      { command: 'export', keys: ['Mod+E'] },
       { command: 'showShortcuts', keys: ['?'] }
     ]
   }

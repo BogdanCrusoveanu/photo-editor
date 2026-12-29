@@ -27,7 +27,8 @@ function cleared(canvas: HTMLCanvasElement, width: number, height: number) {
   return ctx;
 }
 
-function release(canvas: HTMLCanvasElement) {
+/** Empties a working canvas that has grown too large to hold on to. */
+export function release(canvas: HTMLCanvasElement) {
   if (canvas.width * canvas.height > HELD) canvas.width = canvas.height = 0;
 }
 

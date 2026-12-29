@@ -18,4 +18,4 @@
 
 ## Done when
 
-- [ ] The steps above pass from both spellings
+- [x] The steps above pass from both spellings

@@ -15,7 +15,11 @@ if (args.length > 1 || args.some((arg) => arg !== 'be' && arg !== 'fe')) {
   process.exit(2);
 }
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+// The drive letter as Windows has it. Some editors open a project as `d:\`, and Vitest then loads
+// itself twice, under both spellings, and every test fails.
+const root = fileURLToPath(new URL('../', import.meta.url)).replace(/^[a-z]:/, (drive) =>
+  drive.toUpperCase(),
+);
 const backend = join(root, 'backend');
 const frontend = join(root, 'frontend');
 const generated = join(frontend, 'src/lib/api/generated');

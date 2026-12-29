@@ -242,6 +242,7 @@ describe('the keyboard', () => {
       fit: vi.fn(),
       save: vi.fn(),
       showShortcuts: vi.fn(),
+      export: vi.fn(),
       addPhotos: vi.fn(),
       replacePhoto: vi.fn(),
       clipboard: vi.fn(),

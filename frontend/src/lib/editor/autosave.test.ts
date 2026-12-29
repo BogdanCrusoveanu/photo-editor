@@ -88,8 +88,11 @@ function setUp() {
     store.begin();
     autosave.changed();
   };
+  // Each a pixel further, so that none leaves the document as it was saved.
+  let moved = 0;
   const preview = () => {
-    store.preview((doc) => moveItems(doc, ['p'], Math.random(), 0));
+    moved += 1;
+    store.preview((doc) => moveItems(doc, ['p'], moved, 0));
     autosave.changed();
   };
   const end = () => {

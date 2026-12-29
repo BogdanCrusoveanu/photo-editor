@@ -16,5 +16,5 @@
 
 ## Done when
 
-- [ ] A test fails without the fix and passes with it
-- [ ] The steps above give the expected result
+- [x] A test fails without the fix and passes with it
+- [x] The steps above give the expected result

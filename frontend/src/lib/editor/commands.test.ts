@@ -281,7 +281,7 @@ test('the tools are chosen, but not in the middle of a drag', () => {
   expect(commands.selectTool.isEnabled(store)).toBe(false);
 });
 
-test('zoom, fit, save and help are asked of the editor around the store', () => {
+test('zoom, fit, save, export and help are asked of the editor around the store', () => {
   const store = open();
   store.view = { zoom: 2, x: 0, y: 0 };
   const shell = {
@@ -289,6 +289,7 @@ test('zoom, fit, save and help are asked of the editor around the store', () => 
     fit: vi.fn(),
     save: vi.fn(),
     showShortcuts: vi.fn(),
+    export: vi.fn(),
     addPhotos: vi.fn(),
     replacePhoto: vi.fn(),
     clipboard: vi.fn(),
@@ -303,6 +304,7 @@ test('zoom, fit, save and help are asked of the editor around the store', () => 
     'zoomFit',
     'save',
     'showShortcuts',
+    'export',
     'addPhotos'
   ] as const;
   for (const name of names) {
@@ -310,7 +312,7 @@ test('zoom, fit, save and help are asked of the editor around the store', () => 
     commands[name].run(store, shell satisfies Shell);
   }
   expect(shell.zoomTo.mock.calls).toEqual([[2.5], [1.6], [1]]);
-  for (const call of [shell.fit, shell.save, shell.showShortcuts, shell.addPhotos]) {
+  for (const call of [shell.fit, shell.save, shell.showShortcuts, shell.export, shell.addPhotos]) {
     expect(call).toHaveBeenCalledTimes(1);
   }
   expect(store.canUndo).toBe(false);

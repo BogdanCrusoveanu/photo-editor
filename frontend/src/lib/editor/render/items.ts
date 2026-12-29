@@ -1,12 +1,12 @@
 // One Konva node for each item, kept in step with the document.
 
-import type { Group } from 'konva/lib/Group.js';
+import { Group } from 'konva/lib/Group.js';
 import type { Layer } from 'konva/lib/Layer.js';
 import type { Stage } from 'konva/lib/Stage.js';
 import { Shape } from 'konva/lib/Shape.js';
 import { tracePath } from '#lib/doc/shapes.ts';
 import type { DesignDoc, Item } from '#lib/doc/types.ts';
-import { applyFlip, drawItem } from './drawItem.ts';
+import { applyFlip, drawItem, paintFill } from './drawItem.ts';
 import type { ImageSource } from './imageCache.ts';
 
 /** For the tools, which leave Konva to this folder. */
@@ -35,10 +35,34 @@ export function itemAttrs(item: Item) {
   };
 }
 
-export function createItemNode(item: Item, images: ImageSource): Shape {
+/**
+ * The group of everything in the design, clipped to its shape, with the background as its first
+ * child. The items come after it.
+ */
+export function createDesignGroup(docOf: () => DesignDoc | null): Group {
+  const group = new Group({
+    clipFunc: (ctx) => {
+      const doc = docOf();
+      if (doc) tracePath(ctx, doc.shape, doc.width, doc.height);
+    }
+  });
+  group.add(
+    new Shape({
+      listening: false,
+      sceneFunc: (ctx) => {
+        const doc = docOf();
+        if (doc) paintFill(ctx._context, doc.background, doc.width, doc.height);
+      }
+    })
+  );
+  return group;
+}
+
+/** `hints` as in `drawItem`: only the screen shows them. */
+export function createItemNode(item: Item, images: ImageSource, hints = true): Shape {
   return new Shape({
     ...itemAttrs(item),
-    sceneFunc: (ctx, node) => drawItem(ctx._context, itemOf(node), images, true),
+    sceneFunc: (ctx, node) => drawItem(ctx._context, itemOf(node), images, hints),
     hitFunc: (ctx, node) => {
       const current = itemOf(node);
       ctx.save();

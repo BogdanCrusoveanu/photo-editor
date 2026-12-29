@@ -19,5 +19,5 @@
 
 ## Done when
 
-- [ ] `preview` uses fixed moves that always change the document
-- [ ] The test passes 200 times in a row
+- [x] `preview` uses fixed moves that always change the document
+- [x] The test passes 200 times in a row

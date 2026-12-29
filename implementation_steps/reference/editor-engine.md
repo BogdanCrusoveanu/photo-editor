@@ -150,11 +150,15 @@ undo can show them. `sizeOf(assetId)` is the size of a loaded photo; commands ge
 
 ## Export
 
-`renderDoc(doc, scale)` builds a detached Konva stage with the same `drawItem`, waits for all images and fonts, and
-returns a canvas. Screen, export and thumbnails share this path, so never draw an item anywhere else.
+`renderDoc(doc, scale)` in `render/renderDoc.ts` builds a detached Konva group with the nodes of the screen, so with the
+same `drawItem`, waits for all photos and fonts, and returns a canvas of `outputSize(doc, scale)` pixels. A photo that
+cannot be loaded or adjusted fails it. Screen, export and thumbnails share this path, so never draw an item anywhere else.
+The caller empties the canvas when done (`width = height = 0`).
 
-An export uses adjusted photos in full: await `AdjustedImages.full` for each one before drawing, and give `drawItem` an
-`ImageSource` whose `adjusted` returns those.
+An export uses adjusted photos in full: `renderDoc` awaits `AdjustedImages.full` for each one before drawing.
+
+`lib/editor/export/` makes the file: `exportImage` (PNG with `pHYs`, JPEG on white, WebP), `download`, `copyImage`.
+What needs real pixels is tested in a browser, in `frontend/tests/e2e/` (`npm run e2e`).
 
 ## Adding a feature
 

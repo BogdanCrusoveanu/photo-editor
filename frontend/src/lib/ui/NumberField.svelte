@@ -62,7 +62,7 @@
     draft = text;
     const n = parse(text);
     // Half-typed numbers below the minimum are not shown on the canvas.
-    if (n !== null && fit(n) === fitNumber(n, { precision })) gesture.preview(fit(n));
+    if (n !== null && fit(n) === fitNumber(n, { precision })) gesture.preview(fit(n), mixed);
   }
 
   function commit() {
@@ -70,7 +70,7 @@
       const n = parse(draft);
       if (n === null) return cancel();
       draft = null;
-      gesture.preview(fit(n));
+      gesture.preview(fit(n), mixed);
     }
     gesture.commit();
   }
@@ -97,7 +97,7 @@
       if (from === null) return;
       const amount = step * (event.shiftKey ? 10 : 1);
       draft = null;
-      gesture.preview(fit(from + (event.key === 'ArrowUp' ? amount : -amount)));
+      gesture.preview(fit(from + (event.key === 'ArrowUp' ? amount : -amount)), mixed);
     }
   }
 

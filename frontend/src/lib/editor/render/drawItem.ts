@@ -7,7 +7,7 @@ import type { Fill, Item, PhotoItem, ShapeSpec, Stroke, TextItem } from '#lib/do
 import { isNeutral } from './adjust.ts';
 import { drawText, textOverhang } from './drawText.ts';
 import type { ImageSource } from './imageCache.ts';
-import { paintWithShadow } from './shadow.ts';
+import { paintWithShadow, release } from './shadow.ts';
 
 const FRAME_GREY = '#e4e6e9';
 const FRAME_INK = '#5b626b';
@@ -157,6 +157,7 @@ function drawAsOne(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(scratch, 0, 0, width, height, x, y, width, height);
   ctx.restore();
+  release(scratch);
 }
 
 function trace(ctx: CanvasRenderingContext2D, shape: ShapeSpec, w: number, h: number) {

@@ -217,6 +217,14 @@
     {#snippet icon()}<Ellipsis size={16} />{/snippet}
   </Menu>
 
-  <!-- Story 070 makes it work. -->
-  <Button variant="primary" disabled>Export</Button>
+  <Tooltip text={commands.export.label} shortcut={keysOf('export')}>
+    {#snippet trigger(props)}
+      <Button
+        {...mergeProps(props, { onclick: () => commands.export.run(store, shell) })}
+        variant="primary"
+      >
+        Export
+      </Button>
+    {/snippet}
+  </Tooltip>
 </header>

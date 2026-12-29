@@ -41,6 +41,8 @@ export interface Shell {
   zoomTo(zoom: number): void;
   fit(): void;
   save(): void;
+  /** Opens the export dialog. */
+  export(): void;
   showShortcuts(): void;
   /** Has the browser copy or cut the selected items. */
   clipboard(action: 'copy' | 'cut'): void;
@@ -555,6 +557,16 @@ export const commands = {
     label: 'Save now',
     isEnabled: () => true,
     run: (_, shell) => shell.save()
+  },
+  export: {
+    id: 'export',
+    label: 'Export',
+    isEnabled: () => true,
+    run: (store, shell) => {
+      // What is being typed or adjusted is part of the picture.
+      store.finish();
+      shell.export();
+    }
   },
   showShortcuts: {
     id: 'showShortcuts',

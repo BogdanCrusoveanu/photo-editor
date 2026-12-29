@@ -23,9 +23,16 @@ Users download exactly what they see, in the size they need. A circle design bec
 
 ## Done when
 
-- [ ] Test: a circle design exports with alpha 0 in all four corners and alpha 255 in the centre
-- [ ] Test: exported pixels match the requested size at 1×, 2× and 750 px width, for odd sizes too
-- [ ] The DPI chunk is valid (read back in a test), and image viewers open the file
-- [ ] Handles, guides, checkerboard and hidden items are never in the file
-- [ ] Every shape item exports as it shows: fill, gradient, stroke, rotated and flipped (from 058)
-- [ ] A freshly loaded page exports texts with the right font, thickness and outline: `await loadFontsOf(doc.items)` (from 060)
+- [x] Test: a circle design exports with alpha 0 in all four corners and alpha 255 in the centre
+- [x] Test: exported pixels match the requested size at 1×, 2× and 750 px width, for odd sizes too
+- [x] The DPI chunk is valid (read back in a test), and image viewers open the file
+- [x] Handles, guides, checkerboard and hidden items are never in the file
+- [x] Every shape item exports as it shows: fill, gradient, stroke, rotated and flipped (from 058)
+- [x] A freshly loaded page exports texts with the right font, thickness and outline: `await loadFontsOf(doc.items)` (from 060)
+
+## Notes
+
+- A detached Konva group instead of a stage: one canvas of the output size, not one for each layer too.
+- `renderDoc` is in `editor/render/`, the only folder that may import Konva.
+- Pixel tests run with `npm run e2e`, which `check.mjs` and CI do not run yet (090).
+- Empty frames export grey, as they show; the dialog says so.
