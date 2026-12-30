@@ -33,9 +33,16 @@ ISNet general use, Apache-2.0 (github.com/xuebinqin/DIS), ONNX file from the rem
 
 ## Done when
 
-- [ ] Test with the model (ignored by default, runs with `--ignored`): a photo with a clear subject has a mean mask value
+- [x] Test with the model (ignored by default, runs with `--ignored`): a photo with a clear subject has a mean mask value
       over 200 inside it and under 30 in the background
-- [ ] Mask size equals the image size for landscape, portrait and an EXIF-rotated photo
-- [ ] The data folder is unchanged after a request
-- [ ] Tests without the model: 503, health false, everything else works
-- [ ] The server answers other requests normally while a mask is computed
+- [x] Mask size equals the image size for landscape, portrait and an EXIF-rotated photo
+- [x] The data folder is unchanged after a request
+- [x] Tests without the model: 503, health false, everything else works
+- [x] The server answers other requests normally while a mask is computed
+
+## Notes
+
+- Measured (i5-12400F, 4 threads, 2048 × 2048 JPEG): release 1.5 s (first 2.0 s with loading), debug 6.8 s.
+- Memory: 213 MB after a mask, peak 858 MB. The CPU memory arena is off, with it 1.4 GB stayed in use.
+- `cutoutAvailable` is true for a broken file until the first request has tried to load it.
+- Also changed: `assets/decode.rs` (shared checks), state, health, start-up log; test photo in `tests/fixtures/` (CC0).

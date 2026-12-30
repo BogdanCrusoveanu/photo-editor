@@ -10,9 +10,12 @@ use photo_editor::{auth, build_app, db};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
+/// ONNX Runtime reports hundreds of lines about each model it loads.
+const DEFAULT_LOG: &str = "info,ort=warn";
+
 #[tokio::main]
 async fn main() -> ExitCode {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG));
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
     let config = match Config::from_env() {
@@ -73,7 +76,11 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
 
     tokio::spawn(auth::delete_expired_sessions(db.clone()));
 
-    let app = build_app(AppState::new(config, db.clone()));
+    let state = AppState::new(config, db.clone());
+    if !state.cutout.available() {
+        tracing::warn!("background removal is off: run `node scripts/fetch-model.mjs` to get it");
+    }
+    let app = build_app(state);
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

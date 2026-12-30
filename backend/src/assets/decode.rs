@@ -1,4 +1,4 @@
-//! Checks an uploaded image and makes its thumbnail. Slow: call it from `spawn_blocking`.
+//! Checks an image that was sent, and makes the thumbnail of an upload. Slow: call it from `spawn_blocking`.
 
 use std::io::Cursor;
 
@@ -22,9 +22,16 @@ pub(super) struct Decoded {
     pub thumbnail: Vec<u8>,
 }
 
+/// An image that passed the checks. The pixels are as stored: `orientation` is not applied yet.
+pub(crate) struct Opened {
+    pub mime: &'static str,
+    pub image: DynamicImage,
+    pub orientation: Orientation,
+}
+
 /// The type comes from the bytes. The size is checked before any pixel is decoded, so a small file
 /// cannot expand to gigabytes.
-pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, ApiError> {
+pub(crate) fn open(bytes: &[u8], max_side: u32, max_pixels: u64) -> Result<Opened, ApiError> {
     let format = image::guess_format(bytes).map_err(|_| ApiError::UnsupportedImage)?;
     let mime = match format {
         ImageFormat::Jpeg => "image/jpeg",
@@ -34,20 +41,34 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, ApiError> {
     };
 
     let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_image_width = Some(max_side);
+    limits.max_image_height = Some(max_side);
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(rejected)?;
 
     let (width, height) = decoder.dimensions();
-    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+    if u64::from(width) * u64::from(height) > max_pixels {
         return Err(ApiError::ImageTooLarge);
     }
     // Broken EXIF data is no reason to refuse a photo.
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let image = DynamicImage::from_decoder(decoder).map_err(rejected)?;
+    Ok(Opened {
+        mime,
+        image,
+        orientation,
+    })
+}
 
+pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, ApiError> {
+    let Opened {
+        mime,
+        image,
+        orientation,
+    } = open(bytes, MAX_SIDE, MAX_PIXELS)?;
+
+    let (width, height) = (image.width(), image.height());
     let (width, height) = match orientation {
         Orientation::Rotate90
         | Orientation::Rotate270

@@ -1,6 +1,6 @@
 //! Stored photos and PNGs, see `api.md § Assets` and `database.md § Files`.
 
-mod decode;
+pub(crate) mod decode;
 mod list;
 mod name;
 mod routes;

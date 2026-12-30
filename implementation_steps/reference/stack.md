@@ -89,13 +89,16 @@ let stored = Argon2::default().hash_password(password.as_bytes())?.to_string();
 let ok = Argon2::default().verify_password(password.as_bytes(), &PasswordHash::new(&stored)?).is_ok();
 ```
 
-**ort 2.0.0-rc.15**: a session needs an environment. Keep the environment alive in the app state: ort holds only a weak reference.
+**ort 2.0.0-rc.15**: a session needs an environment. Keep the environment alive: ort holds only a weak reference.
 ```rust
 let env = ort::init().build()?;
 let mut session = ort::session::Session::builder(&env)?.with_intra_threads(n)?.commit_from_file(path)?;
 let out = session.run(ort::inputs![ort::value::Tensor::from_array(array4)?])?;   // needs &mut session
 let (shape, data) = out[0].try_extract_tensor::<f32>()?;
 ```
+- A process can build only one environment, so it lives in a `static` (`cutout/model.rs`), not in one app state.
+- ONNX Runtime logs hundreds of lines at `info`: the default log filter is `info,ort=warn`.
+- The CPU memory arena is off: with it the server kept 1.4 GB after a mask, without it 0.2 GB, at the same speed.
 
 **tower_governor 0.8**: `per_second(n)` means one new request allowed every `n` seconds, not `n` per second.
 It needs `into_make_service_with_connect_info::<SocketAddr>()`.
@@ -118,6 +121,8 @@ It needs `into_make_service_with_connect_info::<SocketAddr>()`.
 | All checks, short output | `node scripts/check.mjs` (`be` or `fe` for one side) |
 | Backend checks by hand | in `backend/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Frontend checks by hand | in `frontend/`: `npm run check`, `npm run lint`, `npm test` |
+| Get the background removal model (once) | `node scripts/fetch-model.mjs` |
+| Tests that need the model | in `backend/`: `cargo test --test cutout -- --ignored` |
 | Refresh sqlx metadata | `node scripts/db-prepare.mjs` |
 | Regenerate TypeScript types | `cargo test` in `backend/` |
 | End-to-end tests | `npm run e2e` in `frontend/` |

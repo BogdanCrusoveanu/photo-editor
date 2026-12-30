@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod auth;
 pub mod config;
+pub mod cutout;
 pub mod db;
 pub mod designs;
 pub mod error;
@@ -8,6 +9,7 @@ pub mod fonts;
 mod page;
 pub mod state;
 
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Version, header};
 use axum::response::IntoResponse;
 use axum::routing::{any, get};
@@ -35,6 +37,7 @@ pub struct Health {
 pub fn build_app(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .nest("/cutout", cutout::routes())
         .nest("/auth", auth::routes(&state.config))
         .nest("/account", auth::account_routes())
         .nest("/assets", assets::routes())
@@ -63,11 +66,10 @@ pub fn build_app(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn health() -> Json<Health> {
+async fn health(State(state): State<AppState>) -> Json<Health> {
     Json(Health {
         status: "ok",
-        // Story 081 adds background removal.
-        cutout_available: false,
+        cutout_available: state.cutout.available(),
     })
 }
 

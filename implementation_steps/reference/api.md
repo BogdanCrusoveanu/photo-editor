@@ -90,7 +90,12 @@ A `sourceAssetId` that is not one of the user's assets answers 422 `VALIDATION_F
 ## Cutout
 
 `POST /api/cutout/mask` with a JPEG, PNG or WebP as body → 200 `image/png`, 8-bit grey, same width and height as the image
-sent. White = keep. The image and the mask are never written to disk.
+sent. White = keep. The image and the mask are never written to disk. Needs a session.
+
+The body is at most 5 MB (`FILE_TOO_LARGE`) and 2048 px per side (`IMAGE_TOO_LARGE`); other types give
+`UNSUPPORTED_IMAGE`. One mask is computed at a time and four requests may wait, further ones get `CUTOUT_BUSY`.
+Without a model, or with a broken one, the answer is `CUTOUT_UNAVAILABLE`. `cutoutAvailable` is false then, but a broken
+file is only noticed by the first request that loads it.
 
 ## Fonts
 

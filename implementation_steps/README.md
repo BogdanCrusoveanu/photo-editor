@@ -134,7 +134,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
 | [080](stories/done/080-png-creator.md) | PNG creator: paste, crop, size, download | 022, 031 | L | done |
-| [081](stories/todo/081-background-removal-api.md) | Background removal: backend | 020 | L | todo |
+| [081](stories/done/081-background-removal-api.md) | Background removal: backend | 020 | L | done |
 | [082](stories/todo/082-auto-cutout.md) | Background removal: PNG creator | 080, 081 | M | todo |
 | [083](stories/todo/083-erase-restore-brush.md) | Erase and restore brush | 080 | M | todo |
 | [084](stories/todo/084-magic-wand.md) | Remove a colour with one click | 083 | M | todo |
