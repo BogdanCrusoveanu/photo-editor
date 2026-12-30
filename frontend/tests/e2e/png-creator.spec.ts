@@ -132,3 +132,191 @@ test('a placed shape has number fields, and a chosen zoom outlasts a resize', as
   await page.waitForTimeout(200);
   await expect(zoom).toHaveText('100%');
 });
+
+/** Answers for the server: a mask that keeps the left half of whatever was sent. */
+async function answerMask(page: Page) {
+  const png = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(800, 600);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 800, 600);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 400, 600);
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  });
+  return { contentType: 'image/png', body: Buffer.from(png) };
+}
+
+test('the background is removed, comes back with undo, and is asked for once', async ({ page }) => {
+  const mask = await answerMask(page);
+  let requests = 0;
+  await page.route('**/api/cutout/mask', (route) => {
+    // The first one is turned away.
+    if (++requests > 1) return route.fulfill(mask);
+    return route.fulfill({
+      status: 429,
+      json: { error: { code: 'CUTOUT_BUSY', message: 'Background removal is busy.' } }
+    });
+  });
+  await paste(page, 'image/png');
+  const remove = page.getByRole('button', { name: 'Remove background' });
+  await remove.click();
+  await expect(page.getByRole('alert')).toContainText('Background removal is busy.');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Background removed')).toBeVisible();
+
+  const points: [number, number][] = [
+    [100, 300],
+    [700, 300]
+  ];
+  const cut = await read(page, (await downloadPng(page)).bytes, points);
+  expect(cut.alpha).toEqual([255, 0]);
+
+  // Grown by the most there is, the edge is 10 px further right.
+  const grow = page.getByRole('slider', { name: 'Shrink or grow' });
+  await grow.press('End');
+  const grown = await read(page, (await downloadPng(page)).bytes, [
+    [409, 300],
+    [410, 300]
+  ]);
+  expect(grown.alpha).toEqual([255, 0]);
+
+  await page.getByRole('checkbox', { name: 'Before and after' }).check();
+  const line = page.getByRole('slider', { name: 'Before and after' });
+  await line.press('End');
+  await expect(line).toHaveAttribute('aria-valuenow', '100');
+  await page.getByRole('checkbox', { name: 'Before and after' }).uncheck();
+  await expect(line).toBeHidden();
+
+  // Held, X shows the picture as it was, without the line.
+  await grow.blur();
+  const canvases = page.getByRole('group', { name: 'Preview', exact: true }).locator('canvas');
+  await expect(canvases).toHaveCount(1);
+  await page.keyboard.down('x');
+  await expect(canvases).toHaveCount(2);
+  await expect(line).toBeHidden();
+  await page.keyboard.up('x');
+  await expect(canvases).toHaveCount(1);
+
+  // One step for the edge, one for the background.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(grow).toBeHidden();
+  const back = await read(page, (await downloadPng(page)).bytes, points);
+  expect(back.alpha).toEqual([255, 255]);
+
+  await remove.click();
+  await expect(grow).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test('an answer that comes after cancel changes nothing, and no connection loses nothing', async ({
+  page
+}) => {
+  const mask = await answerMask(page);
+  let answer = () => {};
+  await page.route('**/api/cutout/mask', async (route) => {
+    await new Promise<void>((done) => (answer = done));
+    await route.fulfill(mask).catch(() => {});
+  });
+  await paste(page, 'image/png');
+  const remove = page.getByRole('button', { name: 'Remove background' });
+  const sent = page.waitForRequest('**/api/cutout/mask');
+  await remove.click();
+  await sent;
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  answer();
+  await expect(remove).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+
+  await page.unroute('**/api/cutout/mask');
+  await page.route('**/api/cutout/mask', (route) => route.abort());
+  await remove.click();
+  await expect(page.getByRole('alert')).toContainText('Cannot reach the server');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test('without a model on the server, the button is not offered', async ({ page }) => {
+  await page.route('**/api/health', (route) =>
+    route.fulfill({ json: { status: 'ok', cutoutAvailable: false } })
+  );
+  await paste(page, 'image/png');
+  await expect(page.getByText('not available on this server')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove background' })).toBeHidden();
+});
+
+test('a small JPEG on white is sent, and a soft edge fades the cut', async ({ page }) => {
+  const mask = await answerMask(page);
+  await page.route('**/api/cutout/mask', (route) => route.fulfill(mask));
+  // 3200 × 1200, see-through but for a red left half.
+  await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(3200, 1200);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(0, 0, 1600, 1200);
+    const data = new DataTransfer();
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    data.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, cancelable: true }));
+  });
+  const sending = page.waitForRequest('**/api/cutout/mask');
+  await page.getByRole('button', { name: 'Remove background' }).click();
+  const request = await sending;
+  expect(request.headers()['content-type']).toBe('image/jpeg');
+  const sent = await page.evaluate(
+    async (bytes) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      const clear = [...ctx.getImageData(1200, 300, 1, 1).data];
+      return { width: bitmap.width, height: bitmap.height, clear };
+    },
+    [...request.postDataBuffer()!]
+  );
+  expect(sent).toEqual({ width: 1600, height: 600, clear: [255, 255, 255, 255] });
+
+  await page.getByRole('slider', { name: 'Soft edge' }).press('End');
+  // The mask is cut at the middle, x = 1600: half gone there, whole well before it.
+  const { alpha } = await read(page, (await downloadPng(page)).bytes, [
+    [1500, 600],
+    [1599, 600]
+  ]);
+  expect(alpha[0]).toBe(255);
+  expect(alpha[1]).toBeGreaterThan(60);
+  expect(alpha[1]).toBeLessThan(200);
+});
+
+test('a server that turns out to have no model takes the button away', async ({ page }) => {
+  await page.route('**/api/cutout/mask', (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: 'CUTOUT_UNAVAILABLE', message: 'Not available.' } }
+    })
+  );
+  await paste(page, 'image/png');
+  await page.getByRole('button', { name: 'Remove background' }).click();
+  await expect(page.getByText('not available on this server')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove background' })).toBeHidden();
+});
+
+test('an answer for an image that was replaced is dropped', async ({ page }) => {
+  const mask = await answerMask(page);
+  let answer = () => {};
+  await page.route('**/api/cutout/mask', async (route) => {
+    await new Promise<void>((done) => (answer = done));
+    await route.fulfill(mask).catch(() => {});
+  });
+  await paste(page, 'image/png');
+  const sent = page.waitForRequest('**/api/cutout/mask');
+  await page.getByRole('button', { name: 'Remove background' }).click();
+  await sent;
+  const dropped = page.waitForEvent('requestfailed');
+  await paste(page, 'image/png');
+  await dropped;
+  answer();
+  await expect(page.getByRole('button', { name: 'Remove background' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Soft edge' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true }).first()).toBeDisabled();
+});

@@ -18,8 +18,16 @@
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
   import { cropRatio, type CropRatio } from './boxes.ts';
-  import { compose, shapeBox, type ComposeInput, type Pixels, type Size } from './compose.ts';
+  import {
+    compose,
+    regionOf,
+    shapeBox,
+    type ComposeInput,
+    type Pixels,
+    type Size
+  } from './compose.ts';
   import CropPanel from './CropPanel.svelte';
+  import CutoutToolbar from './CutoutToolbar.svelte';
   import { toPng, type Opened } from './files.ts';
   import Preview, { type Overlay } from './Preview.svelte';
   import { MAX_SOURCE_SIDE, type CutoutSession } from './session.svelte.ts';
@@ -55,6 +63,11 @@
   let preview = $state<ReturnType<typeof Preview>>();
   let zoom = $state(1);
   let working = $state<'download' | 'copy' | null>(null);
+  /** Before and after, with a line across the picture. */
+  let compare = $state(false);
+  /** Whether X is held, which shows the picture as it was. */
+  let holding = $state(false);
+  const comparing = $derived((compare || holding) && session.isCut);
 
   const placing = $derived(tool === 'shape' && session.values.placement !== null);
   const full = $derived({ x: 0, y: 0, w: session.source.width, h: session.source.height });
@@ -72,8 +85,7 @@
   }
 
   /** What the preview shows. While a box is dragged, that is the picture under the box. */
-  function shownInput(): ComposeInput {
-    const input = session.input;
+  function shownInput(input: ComposeInput): ComposeInput {
     const plain = { shape: null, placement: null, size: null, trim: false };
     if (tool === 'crop') return { ...input, ...plain, crop: full };
     if (placing) return { ...input, ...plain };
@@ -82,8 +94,8 @@
 
   /** Changes only when the preview must be made again, so that a dragged box costs nothing. */
   const shownKey = $derived.by(() => {
-    const rest = { ...shownInput(), source: null, mask: null };
-    return `${session.maskVersion} ${JSON.stringify(rest)}`;
+    const rest = { ...shownInput(session.settings), source: null, mask: null };
+    return `${session.maskVersion} ${JSON.stringify([rest, session.values.edges])}`;
   });
 
   /** The preview, and the size the picture really has. `null`: there is nothing in it. */
@@ -92,9 +104,33 @@
     void shownKey;
     // Once per frame, however often a slider moves.
     const frame = requestAnimationFrame(() => {
-      const input = untrack(shownInput);
+      const input = untrack(() => shownInput(session.input));
       const picture = compose({ ...input, size: input.size && capped(input.size) });
       shown = picture && { picture, full: input.size ?? picture };
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  /** Changes when the picture as it was does: the edge matters to it only through trimming. */
+  const beforeKey = $derived.by(() => {
+    const rest = { ...shownInput(session.settings), source: null, mask: null };
+    const cut = rest.trim ? [session.maskVersion, session.values.edges] : null;
+    return JSON.stringify([rest, cut]);
+  });
+
+  /** The same part of the picture as it was, only while it is looked at. */
+  let before = $state.raw<Pixels | null>(null);
+  $effect(() => {
+    void beforeKey;
+    if (!comparing) {
+      before = null;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const after = untrack(() => shownInput(session.input));
+      const input = untrack(() => shownInput(session.original));
+      const size = input.size && capped(input.size);
+      before = compose({ ...input, size }, regionOf(after));
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -180,6 +216,7 @@
     else if (mod) return;
     else if (event.shiftKey && event.code === 'Digit1') preview?.fit();
     else if (key === 'c') choose('crop');
+    else if (key === 'x') holding = true;
     else if (key === 'escape') {
       if (!preview?.cancelDrag()) tool = null;
     } else if (key === 'enter' && tool && !target.closest('button, a')) tool = null;
@@ -188,7 +225,13 @@
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window
+  onkeydown={keydown}
+  onkeyup={(event) => {
+    if (event.key.toLowerCase() === 'x') holding = false;
+  }}
+  onblur={() => (holding = false)}
+/>
 
 <div class="flex flex-wrap items-center gap-2 border-b border-border bg-panel px-4 py-2">
   <input
@@ -233,7 +276,7 @@
       Copy
     </Button>
     <Button
-      variant="primary"
+      variant={session.isCut ? 'primary' : 'secondary'}
       loading={working === 'download'}
       disabled={working !== null}
       onclick={() => take('download')}
@@ -248,6 +291,7 @@
     class="flex max-h-1/2 shrink-0 flex-col gap-3 overflow-y-auto border-border bg-panel p-3 max-md:border-t md:max-h-none md:w-72 md:border-r"
     aria-label="Tools"
   >
+    <CutoutToolbar {session} bind:compare />
     <div class="flex gap-1">
       {#each TOOLS as { id, label, icon: Icon } (id)}
         <Button
@@ -310,6 +354,8 @@
         bind:zoom
         picture={shown.picture}
         full={shown.full}
+        {before}
+        whole={holding}
         background={session.background}
         {overlay}
       />

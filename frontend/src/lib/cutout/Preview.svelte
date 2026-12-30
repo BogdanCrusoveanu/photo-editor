@@ -25,6 +25,10 @@
 
   type Props = {
     picture: Pixels;
+    /** The picture as it was, to compare with. `null`: nothing is compared. */
+    before?: Pixels | null;
+    /** Shows `before` over all of the picture, not only left of the line. */
+    whole?: boolean;
     /** The size of the picture, which can be more pixels than `picture` has. */
     full: Size;
     background: Background;
@@ -33,7 +37,21 @@
     zoom?: number;
   };
 
-  let { picture, full, background, overlay, zoom = $bindable(1) }: Props = $props();
+  let {
+    picture,
+    before = null,
+    whole = false,
+    full,
+    background,
+    overlay,
+    zoom = $bindable(1)
+  }: Props = $props();
+
+  /** Where the line between before and after is, from 0 at the left to 1. */
+  let split = $state(0.5);
+  /** How much of the picture shows what it was. */
+  const part = $derived(before ? (whole ? 1 : split) : 0);
+  let beforeCanvas = $state<HTMLCanvasElement>();
 
   const HANDLES: (Handle & { name: string })[] = [
     { x: -1, y: -1, name: 'nwse-resize' },
@@ -60,6 +78,24 @@
   $effect(() => {
     paint(canvas, picture);
   });
+
+  $effect(() => {
+    if (beforeCanvas && before) paint(beforeCanvas, before);
+  });
+
+  const clampPart = (value: number) => Math.min(1, Math.max(0, value));
+  function divide(event: PointerEvent & { currentTarget: HTMLElement }) {
+    // Only while the line holds the pointer: a mouse that merely passes over it does not move it.
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    split = clampPart((at(event).x - view.x) / (full.width * view.zoom));
+  }
+
+  function dividerKey(event: KeyboardEvent) {
+    const step = { ArrowLeft: -0.05, ArrowRight: 0.05, Home: -1, End: 1 }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    split = clampPart(split + step);
+  }
 
   // The whole picture again when it gets another size.
   $effect(() => {
@@ -221,12 +257,48 @@
           ? background.colour
           : null}
   >
+    <!-- Each shows its own side only: through a clear pixel, the other one would be seen. -->
     <canvas
       bind:this={canvas}
       class="block size-full"
+      style:clip-path={part ? `inset(0 0 0 ${part * 100}%)` : null}
       style:image-rendering={view.zoom >= 3 ? 'pixelated' : null}
     ></canvas>
+    {#if before}
+      <canvas
+        bind:this={beforeCanvas}
+        class="absolute inset-0 size-full"
+        style:clip-path="inset(0 {(1 - part) * 100}% 0 0)"
+        style:image-rendering={view.zoom >= 3 ? 'pixelated' : null}
+      ></canvas>
+    {/if}
   </div>
+
+  {#if before && !whole}
+    <div
+      class="divider absolute cursor-ew-resize"
+      style:left="{view.x + split * full.width * view.zoom}px"
+      style:top="{view.y}px"
+      style:height="{full.height * view.zoom}px"
+      role="slider"
+      tabindex="0"
+      aria-label="Before and after"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(split * 100)}
+      aria-valuetext="{Math.round(split * 100)}% before"
+      onkeydown={dividerKey}
+      onpointerdown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        // Not a pan.
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.currentTarget.focus();
+      }}
+      onpointermove={divide}
+    ></div>
+  {/if}
 
   {#if overlay}
     <!-- Dragging is a shortcut; the panel has the same as number fields. -->
@@ -268,6 +340,33 @@
 </div>
 
 <style>
+  /* A thin line that is wide enough to be grabbed. */
+  .divider {
+    width: 24px;
+    transform: translateX(-50%);
+  }
+
+  .divider::before {
+    content: '';
+    position: absolute;
+    inset: 0 11px;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .divider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 16px;
+    height: 32px;
+    transform: translate(-50%, -50%);
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    background: #fff;
+  }
+
   /* What lies outside the box is dimmed. */
   .box {
     outline: 1px solid #fff;

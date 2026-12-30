@@ -135,7 +135,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 |---|---|---|---|---|
 | [080](stories/done/080-png-creator.md) | PNG creator: paste, crop, size, download | 022, 031 | L | done |
 | [081](stories/done/081-background-removal-api.md) | Background removal: backend | 020 | L | done |
-| [082](stories/todo/082-auto-cutout.md) | Background removal: PNG creator | 080, 081 | M | todo |
+| [082](stories/done/082-auto-cutout.md) | Background removal: PNG creator | 080, 081 | M | done |
 | [083](stories/todo/083-erase-restore-brush.md) | Erase and restore brush | 080 | M | todo |
 | [084](stories/todo/084-magic-wand.md) | Remove a colour with one click | 083 | M | todo |
 | [085](stories/todo/085-cutout-in-editor.md) | Remove a background in the editor | 051, 082, 086 | M | todo |
@@ -162,3 +162,4 @@ Ideas that are not planned yet live in `backlog.md`.
 | [BUG-001](bugs/done/BUG-001-flaky-autosave-test.md) | An autosave test fails now and then | low | done |
 | [BUG-002](bugs/done/BUG-002-tests-fail-from-lowercase-drive.md) | On Windows all frontend tests fail from a lowercase drive letter | low | done |
 | [BUG-003](bugs/done/BUG-003-mixed-number-field.md) | A "Mixed" number field ignores the value of the first item | medium | done |
+| [BUG-004](bugs/todo/BUG-004-linker-out-of-memory.md) | The backend tests sometimes fail to build: the linker runs out of memory | low | todo |

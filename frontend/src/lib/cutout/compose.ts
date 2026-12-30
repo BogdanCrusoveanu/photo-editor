@@ -64,9 +64,11 @@ export function regionOf(input: ComposeInput): Box | null {
   return { x: frame.x + left, y: frame.y + top, w: right - left + 1, h: bottom - top + 1 };
 }
 
-/** The picture, or `null` if there is nothing in it. */
-export function compose(input: ComposeInput): Pixels | null {
-  const region = regionOf(input);
+/**
+ * The picture, or `null` if there is nothing in it. `region` is the part of the source to take, if it
+ * is not the one that the input says.
+ */
+export function compose(input: ComposeInput, region = regionOf(input)): Pixels | null {
   if (!region) return null;
   const size = input.size ?? { width: region.w, height: region.h };
   const picture = resample(cut(input, region), size);

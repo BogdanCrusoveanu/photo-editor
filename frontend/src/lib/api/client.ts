@@ -129,6 +129,30 @@ export const patch = <T>(path: string, body?: unknown, options?: Options) =>
 export const del = <T>(path: string, options?: Options) =>
   request<T>('DELETE', path, undefined, options);
 
+/** A `POST` of a file that is answered with one. Throws the reason of `signal` once that is aborted. */
+export function postImage(
+  path: string,
+  body: Blob,
+  options: Options & { signal?: AbortSignal } = {}
+): Promise<Blob> {
+  const { signal } = options;
+  return withSignIn(async () => {
+    try {
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: body.type ? { 'content-type': body.type } : {},
+        body,
+        signal
+      });
+      if (!response.ok) throw parseError(response.status, await response.text());
+      return await response.blob();
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error instanceof ApiError ? error : offline();
+    }
+  }, options);
+}
+
 /** A `POST` of a form that reports how much of it has been sent. */
 export function upload<T>(path: string, form: FormData, options: UploadOptions = {}) {
   return withSignIn(

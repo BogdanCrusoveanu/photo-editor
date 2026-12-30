@@ -3,6 +3,7 @@
 import type { ShapeSpec } from '#lib/doc/types.ts';
 import { inside, type Box } from './boxes.ts';
 import { regionOf, type ComposeInput, type Pixels, type Size } from './compose.ts';
+import { cleanFringe, refine, smaller, type Edges } from './edges.ts';
 import { History, type Step } from './history.ts';
 
 /** The longest side of an image. A larger one is scaled down when it is opened. */
@@ -25,6 +26,7 @@ export type Values = {
   placement: Box | null;
   output: Output;
   trim: boolean;
+  edges: Edges;
 };
 
 /** Behind the preview only, never part of the picture. */
@@ -62,6 +64,13 @@ export class CutoutSession {
   /** The sizes worked out last: trimming looks at every pixel. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, nothing is drawn from it
   #regions = new Map<string, Size | null>();
+  // More caches: working out an edge looks at every pixel several times.
+  #cut: { version: number; cut: boolean } | null = null;
+  /** The last two edges: the one before a change and the one during it are asked for in turn. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, nothing is drawn from it
+  #edged = new Map<string, Uint8Array>();
+  #cleaned: { mask: Uint8Array; version: number; source: Pixels } | null = null;
+  #opaque: Uint8Array | null = null;
 
   constructor(source: Pixels, name: string) {
     this.source = source;
@@ -73,7 +82,8 @@ export class CutoutSession {
       shapeRatio: null,
       placement: null,
       output: { width: null, height: null, ratioLocked: true },
-      trim: false
+      trim: false,
+      edges: { soft: 0, shift: 0 }
     };
     this.#values = this.#start;
   }
@@ -87,13 +97,60 @@ export class CutoutSession {
     return this.#maskVersion;
   }
 
-  get input(): ComposeInput {
+  /** What the tools say, with the image and the mask as they are: cheap to ask for. */
+  get settings(): ComposeInput {
     // Read, so that what is derived from the input follows the mask.
     void this.#maskVersion;
-    const { output, ...values } = this.#values;
+    const { output, crop, shape, shapeRatio, placement, trim } = this.#values;
     const { width, height } = output;
     const size = width === null || height === null ? null : { width, height };
-    return { source: this.source, mask: this.mask, size, ...values };
+    const { source, mask } = this;
+    return { source, mask, size, crop, shape, shapeRatio, placement, trim };
+  }
+
+  /** What the picture is made from: the settings, with the edge of the cutout worked out. */
+  get input(): ComposeInput {
+    const settings = this.settings;
+    const mask = this.#refined(this.#values.edges);
+    if (this.#cleaned?.mask !== mask || this.#cleaned.version !== this.#maskVersion) {
+      const source = this.isCut ? cleanFringe(this.source, mask) : this.source;
+      this.#cleaned = { mask, version: this.#maskVersion, source };
+    }
+    return { ...settings, source: this.#cleaned.source, mask };
+  }
+
+  /** The picture as it was opened, with the same tools. */
+  get original(): ComposeInput {
+    this.#opaque ??= new Uint8Array(this.mask.length).fill(255);
+    return { ...this.settings, mask: this.#opaque };
+  }
+
+  /** Whether any part of the image is taken away. */
+  get isCut() {
+    if (this.#cut?.version !== this.#maskVersion) {
+      const cut = this.mask.some((keep) => keep < 255);
+      this.#cut = { version: this.#maskVersion, cut };
+    }
+    return this.#cut.cut;
+  }
+
+  #refined(edges: Edges): Uint8Array {
+    if (!this.isCut) return this.mask;
+    const key = `${this.#maskVersion} ${edges.soft} ${edges.shift}`;
+    let mask = this.#edged.get(key);
+    if (!mask) {
+      mask = refine(this.mask, this.source.width, this.source.height, edges);
+      this.#edged.set(key, mask);
+      if (this.#edged.size > 2) this.#edged.delete(this.#edged.keys().next().value!);
+    }
+    return mask;
+  }
+
+  /** Takes away what `keep` does not keep, in one step. Says whether that changed anything. */
+  cutOut(keep: Uint8Array): boolean {
+    const before = this.#maskVersion;
+    this.changeMask(this.#start.crop, smaller(this.mask, keep));
+    return this.#maskVersion !== before;
   }
 
   /** Whether the picture is the image as it was opened. */
@@ -210,12 +267,14 @@ export class CutoutSession {
 
   /** The size of what is cut out, or `null` if nothing is left. */
   regionSize(values: Values = this.#values): Size | null {
-    const { crop, shape, shapeRatio, placement, trim } = values;
+    const { crop, shape, shapeRatio, placement, trim, edges } = values;
     const input = { crop, shape, shapeRatio, placement, trim };
-    const key = `${this.#maskVersion} ${JSON.stringify(input)}`;
+    const key = `${this.#maskVersion} ${JSON.stringify([input, edges])}`;
     let size = this.#regions.get(key);
     if (size === undefined) {
-      const box = regionOf({ source: this.source, mask: this.mask, size: null, ...input });
+      // Only trimming looks at the mask.
+      const mask = trim ? this.#refined(edges) : this.mask;
+      const box = regionOf({ source: this.source, mask, size: null, ...input });
       size = box && { width: box.w, height: box.h };
       this.#regions.set(key, size);
       // The one before a change and the one during it are asked for in turn.
