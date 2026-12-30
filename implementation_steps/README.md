@@ -127,7 +127,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | ID | Story | Needs | Size | Status |
 |---|---|---|---|---|
 | [070](stories/done/070-export.md) | Export as PNG, JPEG or WebP | 050 | M | done |
-| [071](stories/todo/071-design-thumbnails.md) | Design thumbnails | 044, 070 | S | todo |
+| [071](stories/done/071-design-thumbnails.md) | Design thumbnails | 044, 070 | S | done |
 
 ### Phase 7: PNG creator
 

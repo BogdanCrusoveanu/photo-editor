@@ -11,6 +11,7 @@
   import Menu, { type MenuItem } from '#lib/ui/Menu.svelte';
   import { ago } from './age.ts';
   import { failure } from './designs.svelte.ts';
+  import { sentPictures } from './pictures.ts';
   import ShapeDrawing from './ShapeDrawing.svelte';
 
   type Props = {
@@ -24,9 +25,16 @@
   let { design, now, onrename, onduplicate, ondelete }: Props = $props();
 
   const href = $derived(resolve('/design/[id]', { id: design.id }));
-  const picture = $derived(`/api/designs/${design.id}/thumbnail?v=${design.revision}`);
+  const sent = $derived(sentPictures.get(design.id) ?? 0);
+  // `n` asks again for a picture that was replaced while its revision stayed.
+  const picture = $derived(
+    `/api/designs/${design.id}/thumbnail?v=${design.revision}${sent ? `&n=${sent}` : ''}`
+  );
   /** The address of a picture that could not be loaded. */
   let broken = $state('');
+  /** Whether a picture is on screen. It stays while a newer one is on its way. */
+  let arrived = $state(false);
+  const wanted = $derived((design.hasThumbnail || sent > 0) && broken !== picture);
 
   let renaming = $state(false);
   let name = $state('');
@@ -103,17 +111,25 @@
 <!-- The name's link covers the whole card. The field and the menu lie above it. -->
 <article class="relative flex h-full flex-col rounded-panel border border-border bg-panel">
   <div class="ui-checkerboard aspect-square rounded-t-panel p-3">
-    {#if design.hasThumbnail && broken !== picture}
-      <img
-        class="size-full object-contain"
-        src={picture}
-        alt=""
-        loading="lazy"
-        onerror={() => (broken = picture)}
-      />
-    {:else}
-      <ShapeDrawing shape={design.shape} width={design.width} height={design.height} />
-    {/if}
+    <div class="relative size-full">
+      <!-- Gone once the picture is there, as it would show through a transparent one. -->
+      {#if !wanted || !arrived}
+        <ShapeDrawing shape={design.shape} width={design.width} height={design.height} />
+      {/if}
+      {#if wanted}
+        <img
+          class="absolute inset-0 size-full object-contain"
+          src={picture}
+          alt=""
+          loading="lazy"
+          onload={() => (arrived = true)}
+          onerror={() => {
+            broken = picture;
+            arrived = false;
+          }}
+        />
+      {/if}
+    </div>
   </div>
 
   <div class="flex items-start gap-1 p-2">

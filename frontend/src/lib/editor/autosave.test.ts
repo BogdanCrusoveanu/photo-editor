@@ -76,7 +76,13 @@ function fakeApi(doc: DesignDoc) {
 function setUp() {
   const store = new EditorStore(createDoc({ items: [createPhoto({ id: 'p' })] }));
   const reported: string[] = [];
-  const autosave = new Autosave(store, { id: 'a', revision: 1 }, (text) => reported.push(text));
+  const held: (DesignDoc | null)[] = [];
+  const autosave = new Autosave(
+    store,
+    { id: 'a', revision: 1 },
+    (text) => reported.push(text),
+    (doc) => held.push(doc)
+  );
   const api = fakeApi(store.doc);
   const move = (doc: DesignDoc) => moveItems(doc, ['p'], 1, 0);
   // In the editor, an effect makes the calls to `changed`.
@@ -103,7 +109,7 @@ function setUp() {
     store.undo();
     autosave.changed();
   };
-  return { store, autosave, api, reported, edit, begin, preview, end, undo };
+  return { store, autosave, api, reported, held, edit, begin, preview, end, undo };
 }
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -113,6 +119,24 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('what it tells of the server', () => {
+  it('passes on each design that was saved', async () => {
+    const { store, held, edit } = setUp();
+    edit();
+    await pass(1500);
+    expect(held).toEqual([store.doc]);
+  });
+
+  it('says that a conflict leaves it with another, also after the edits went into a copy', async () => {
+    const { autosave, api, held, edit } = setUp();
+    api.next = [409];
+    edit();
+    await pass(1500);
+    await autosave.keepCopy('Design');
+    expect(held).toEqual([null]);
+  });
 });
 
 describe('when it saves', () => {

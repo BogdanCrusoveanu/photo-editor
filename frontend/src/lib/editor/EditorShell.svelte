@@ -31,6 +31,7 @@
   import ItemMenu from './ItemMenu.svelte';
   import { renamer } from './open.ts';
   import { Panels, type Panel } from './panels.svelte.ts';
+  import { Thumbnails } from './thumbnail.ts';
   import CollagePanel from './panels/CollagePanel.svelte';
   import LayersPanel from './panels/LayersPanel.svelte';
   import PhotosPanel from './panels/PhotosPanel.svelte';
@@ -82,8 +83,18 @@
   );
 
   // svelte-ignore state_referenced_locally
-  const autosave = new Autosave(store, design, (message) => toasts.show(message));
-  onDestroy(() => autosave.stop());
+  const thumbnails = new Thumbnails(design.id, design.hasThumbnail ? null : doc);
+  // svelte-ignore state_referenced_locally
+  const autosave = new Autosave(
+    store,
+    design,
+    (message) => toasts.show(message),
+    (held) => (held ? thumbnails.saved(held) : thumbnails.drop())
+  );
+  onDestroy(() => {
+    autosave.stop();
+    thumbnails.leave();
+  });
   $effect(() => {
     void [store.doc, store.isChanging];
     untrack(() => autosave.changed());

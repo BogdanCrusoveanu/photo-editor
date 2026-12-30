@@ -31,6 +31,11 @@ export class Autosave {
   private readonly id: string;
   /** Tells the user why a design was refused. */
   private readonly report: (message: string) => void;
+  /**
+   * Told of each design that the server has from here on, and with `null` when it turns out to hold
+   * another than this tab knows, or none.
+   */
+  private readonly onserver: (doc: DesignDoc | null) => void;
   private revision: number;
   /** What the server holds, or `null` while that is not known. */
   private saved: DesignDoc | null;
@@ -51,13 +56,15 @@ export class Autosave {
   constructor(
     store: EditorStore,
     { id, revision }: Pick<Design, 'id' | 'revision'>,
-    report: (message: string) => void
+    report: (message: string) => void,
+    onserver: (doc: DesignDoc | null) => void = () => {}
   ) {
     this.store = store;
     this.id = id;
     this.revision = revision;
     this.saved = store.doc;
     this.report = report;
+    this.onserver = onserver;
   }
 
   /** Whether there is something that the server may not have. */
@@ -131,6 +138,7 @@ export class Autosave {
     if (opened.state === 'ready') {
       this.store.commit('Load the other version', () => opened.doc);
       this.accept(opened.doc, opened.design.revision);
+      this.onserver(opened.doc);
     } else if (opened.state === 'notFound') {
       this.conflict = 'deleted';
     }
@@ -189,8 +197,9 @@ export class Autosave {
     this.deadline = null;
     // A retry stays "offline" until it gets through.
     if (this.state !== 'offline') this.state = 'saving';
+    let revision: number;
     try {
-      this.accept(doc, await this.put(doc));
+      revision = await this.put(doc);
     } catch (error) {
       if (noAnswer(error)) {
         this.state = 'offline';
@@ -202,6 +211,7 @@ export class Autosave {
       if (error.code === 'REVISION_CONFLICT' || error.code === 'NOT_FOUND') {
         this.conflict = error.code === 'NOT_FOUND' ? 'deleted' : 'changed';
         this.asking = true;
+        this.onserver(null);
         return;
       }
       // Refused, so the server has what it had before.
@@ -210,7 +220,10 @@ export class Autosave {
       if (this.paused || error.message === this.reported) return;
       this.reported = error.message;
       this.report(error.message);
+      return;
     }
+    this.accept(doc, revision);
+    this.onserver(doc);
   }
 
   /** Resolves to the new revision. */

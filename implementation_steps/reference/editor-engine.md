@@ -53,6 +53,15 @@ reachable: DesignDoc[]                // the design, and all that undo, redo or 
 - `saveNow()` resolves to whether the server has everything. Await it before doing something with the saved design. It
   first finishes adjusting a photo, which would otherwise hold up saving for as long as it is open.
 
+## Thumbnails
+
+`lib/editor/thumbnail.ts` exports `class Thumbnails`, one per open design. It draws the saved document with `renderDoc`
+and uploads it: after a save once the browser is idle, at most every 30 s. Closing the editor sends at once what is
+still missing, and nothing else, as the server takes a picture without a revision: an unchanged tab would replace the
+newer picture of another one. For the same reason a conflict drops what was waiting. A failure is only logged.
+`lib/dashboard/pictures.ts` counts the uploads of this tab, so that a card that is already on screen loads the new
+picture.
+
 ## Canvas
 
 Konva stage filling the work area, with four layers:

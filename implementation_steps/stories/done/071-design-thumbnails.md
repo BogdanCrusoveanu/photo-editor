@@ -16,6 +16,13 @@ The dashboard shows what each design looks like.
 
 ## Done when
 
-- [ ] Editing and returning to the dashboard shows the new picture
-- [ ] Transparent designs show the checkerboard
-- [ ] With the thumbnail endpoint failing, saving still works
+- [x] Editing and returning to the dashboard shows the new picture
+- [x] Transparent designs show the checkerboard
+- [x] With the thumbnail endpoint failing, saving still works
+
+## Notes
+
+- `Autosave` and `EditorShell` changed too: they tell `Thumbnails` of each save and of leaving.
+- Leaving uploads only if the picture lags behind, so an unchanged tab cannot replace a newer one.
+- The upload ends after the dashboard has loaded, so `dashboard/pictures.ts` makes the card ask again.
+- A browser test covers the dashboard with a stand-in API; `thumbnail.test.ts` covers the 30 s gap.
