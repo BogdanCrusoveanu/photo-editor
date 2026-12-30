@@ -1,0 +1,57 @@
+// Undo and redo of the PNG creator. A change of the mask keeps only the rectangle that changed, any
+// other change keeps the values before and after.
+
+import type { Box } from './boxes.ts';
+
+export type Step<Values> =
+  | { kind: 'values'; before: Values; after: Values }
+  | { kind: 'mask'; box: Box; before: Uint8Array; after: Uint8Array };
+
+export const MAX_STEPS = 100;
+export const MAX_BYTES = 256 * 1024 * 1024;
+
+const bytesOf = <Values>(step: Step<Values>) =>
+  step.kind === 'mask' ? step.before.byteLength + step.after.byteLength : 0;
+
+export class History<Values> {
+  private past: Step<Values>[] = [];
+  private future: Step<Values>[] = [];
+  private bytes = 0;
+
+  constructor(
+    private readonly maxSteps = MAX_STEPS,
+    private readonly maxBytes = MAX_BYTES
+  ) {}
+
+  get canUndo() {
+    return this.past.length > 0;
+  }
+
+  get canRedo() {
+    return this.future.length > 0;
+  }
+
+  push(step: Step<Values>) {
+    for (const dropped of this.future) this.bytes -= bytesOf(dropped);
+    this.future = [];
+    this.past.push(step);
+    this.bytes += bytesOf(step);
+    while (this.past.length > this.maxSteps || this.bytes > this.maxBytes) {
+      this.bytes -= bytesOf(this.past.shift()!);
+    }
+  }
+
+  /** The step to take back. */
+  undo() {
+    const step = this.past.pop();
+    if (step) this.future.push(step);
+    return step;
+  }
+
+  /** The step to take again. */
+  redo() {
+    const step = this.future.pop();
+    if (step) this.past.push(step);
+    return step;
+  }
+}

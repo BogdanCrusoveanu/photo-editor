@@ -33,7 +33,7 @@
   ];
 </script>
 
-<header class="flex items-center gap-4 border-b border-border bg-panel px-4 py-2">
+<header class="flex h-(--header-h) items-center gap-4 border-b border-border bg-panel px-4">
   <nav class="flex gap-4" aria-label="Main">
     {#each links as link (link.href)}
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
