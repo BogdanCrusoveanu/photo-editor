@@ -89,7 +89,7 @@ export function compose(input: ComposeInput, region = regionOf(input)): Pixels |
 }
 
 /** The region of the source, with the mask taken into its transparency. */
-function cut({ source, mask }: ComposeInput, region: Box): Pixels {
+export function cut({ source, mask }: Pick<ComposeInput, 'source' | 'mask'>, region: Box): Pixels {
   const data = new Uint8ClampedArray(region.w * region.h * 4);
   for (let y = 0; y < region.h; y++) {
     const start = (region.y + y) * source.width + region.x;
@@ -100,6 +100,38 @@ function cut({ source, mask }: ComposeInput, region: Box): Pixels {
     }
   }
   return { width: region.w, height: region.h, data };
+}
+
+/** The red over what is taken away, and how strong it is. */
+const REMOVED = { colour: [255, 0, 0], strength: 0.4 };
+
+/** The region of the source with nothing taken away: red lies over what the mask removes. */
+export function markRemoved(
+  { source, mask }: Pick<ComposeInput, 'source' | 'mask'>,
+  region: Box
+): Pixels {
+  const data = new Uint8ClampedArray(region.w * region.h * 4);
+  for (let y = 0; y < region.h; y++) {
+    const start = (region.y + y) * source.width + region.x;
+    data.set(source.data.subarray(start * 4, (start + region.w) * 4), y * region.w * 4);
+    for (let x = 0; x < region.w; x++) {
+      const keep = mask[start + x]!;
+      if (keep === 255) continue;
+      const red = REMOVED.strength * (1 - keep / 255);
+      const i = (y * region.w + x) * 4;
+      for (let c = 0; c < 3; c++) data[i + c]! += (REMOVED.colour[c]! - data[i + c]!) * red;
+    }
+  }
+  return { width: region.w, height: region.h, data };
+}
+
+/** Writes `part` into the picture, with its top left corner at (left, top). */
+export function insert(picture: Pixels, part: Pixels, left: number, top: number) {
+  const row = part.width * 4;
+  for (let y = 0; y < part.height; y++) {
+    const start = ((top + y) * picture.width + left) * 4;
+    picture.data.set(part.data.subarray(y * row, (y + 1) * row), start);
+  }
 }
 
 /**

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The open image: the tools, the preview, and what takes the picture out.
 
+  import Brush from '@lucide/svelte/icons/brush';
   import Crop from '@lucide/svelte/icons/crop';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
@@ -17,9 +18,14 @@
   import ColorField from '#lib/ui/ColorField.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.ts';
-  import { cropRatio, type CropRatio } from './boxes.ts';
+  import { cropRatio, overlap, type CropRatio } from './boxes.ts';
+  import { nextSize, type Brush as BrushSettings } from './brush.ts';
+  import BrushTool from './BrushTool.svelte';
   import {
     compose,
+    cut,
+    insert,
+    markRemoved,
     regionOf,
     shapeBox,
     type ComposeInput,
@@ -29,7 +35,7 @@
   import CropPanel from './CropPanel.svelte';
   import CutoutToolbar from './CutoutToolbar.svelte';
   import { toPng, type Opened } from './files.ts';
-  import Preview, { type Overlay } from './Preview.svelte';
+  import Preview, { type Overlay, type Painter } from './Preview.svelte';
   import { MAX_SOURCE_SIDE, type CutoutSession } from './session.svelte.ts';
   import ShapePanel from './ShapePanel.svelte';
   import SizePanel from './SizePanel.svelte';
@@ -44,8 +50,9 @@
 
   let { session, opened, onfiles, onopen }: Props = $props();
 
-  type Tool = 'crop' | 'shape' | 'size';
+  type Tool = 'brush' | 'crop' | 'shape' | 'size';
   const TOOLS = [
+    { id: 'brush', label: 'Brush', icon: Brush },
     { id: 'crop', label: 'Crop', icon: Crop },
     { id: 'shape', label: 'Shape', icon: Shapes },
     { id: 'size', label: 'Size', icon: Scaling }
@@ -60,6 +67,17 @@
 
   let tool = $state<Tool | null>(null);
   let cropChoice = $state<CropRatio>('free');
+  let brush = $state.raw<BrushSettings>({
+    // One that suits the image, whatever its size.
+    size: untrack(() =>
+      Math.max(10, Math.round(Math.max(session.source.width, session.source.height) / 20))
+    ),
+    hardness: 100,
+    mode: 'erase'
+  });
+  let showRemoved = $state(false);
+  /** Whether Alt is held, which switches what the brush does. */
+  let alt = $state(false);
   let preview = $state<ReturnType<typeof Preview>>();
   let zoom = $state(1);
   let working = $state<'download' | 'copy' | null>(null);
@@ -68,6 +86,9 @@
   /** Whether X is held, which shows the picture as it was. */
   let holding = $state(false);
   const comparing = $derived((compare || holding) && session.isCut);
+
+  const otherMode = (switched: boolean) =>
+    !switched ? brush.mode : brush.mode === 'erase' ? 'restore' : 'erase';
 
   const placing = $derived(tool === 'shape' && session.values.placement !== null);
   const full = $derived({ x: 0, y: 0, w: session.source.width, h: session.source.height });
@@ -84,26 +105,61 @@
     };
   }
 
-  /** What the preview shows. While a box is dragged, that is the picture under the box. */
+  /**
+   * What the preview shows. While a box is dragged, that is the picture under the box. The brush
+   * paints on the crop, pixel by pixel.
+   */
   function shownInput(input: ComposeInput): ComposeInput {
     const plain = { shape: null, placement: null, size: null, trim: false };
     if (tool === 'crop') return { ...input, ...plain, crop: full };
-    if (placing) return { ...input, ...plain };
+    if (placing || tool === 'brush') return { ...input, ...plain };
     return input;
   }
 
   /** Changes only when the preview must be made again, so that a dragged box costs nothing. */
-  const shownKey = $derived.by(() => {
+  const settingsKey = $derived.by(() => {
     const rest = { ...shownInput(session.settings), source: null, mask: null };
-    return `${session.maskVersion} ${JSON.stringify([rest, session.values.edges])}`;
+    const brushing = tool === 'brush' && { showRemoved };
+    return JSON.stringify([rest, session.values.edges, brushing]);
   });
+  const shownKey = $derived(`${session.maskVersion} ${settingsKey}`);
 
   /** The preview, and the size the picture really has. `null`: there is nothing in it. */
   let shown = $state.raw<{ picture: Pixels; full: Size } | null | undefined>(undefined);
+  /** The settings that `shown` was made with. */
+  let drawnKey = '';
+
+  /** The crop as the brush paints on it. Only where the mask changed, if nothing else did. */
+  function drawBrushed(key: string) {
+    const changed = session.takeChanged();
+    const { crop } = session.values;
+    const input = session.input;
+    const draw = (area: typeof crop) =>
+      showRemoved ? markRemoved({ ...input, source: session.source }, area) : cut(input, area);
+    if (!shown || drawnKey !== key) {
+      const picture = draw(crop);
+      shown = { picture, full: picture };
+      return;
+    }
+    const area = changed && overlap(changed, crop);
+    if (!area) return;
+    const part = draw(area);
+    insert(shown.picture, part, area.x - crop.x, area.y - crop.y);
+    preview?.redraw(part, area.x - crop.x, area.y - crop.y);
+  }
+
   $effect(() => {
     void shownKey;
+    const key = settingsKey;
     // Once per frame, however often a slider moves.
     const frame = requestAnimationFrame(() => {
+      if (tool === 'brush') {
+        drawBrushed(key);
+        drawnKey = key;
+        return;
+      }
+      drawnKey = key;
+      session.takeChanged();
       const input = untrack(() => shownInput(session.input));
       const picture = compose({ ...input, size: input.size && capped(input.size) });
       shown = picture && { picture, full: input.size ?? picture };
@@ -163,6 +219,25 @@
     };
   });
 
+  const painter = $derived.by<Painter | null>(() => {
+    if (tool !== 'brush') return null;
+    const { crop } = session.values;
+    const onImage = (point: { x: number; y: number }) => ({
+      x: point.x + crop.x,
+      y: point.y + crop.y
+    });
+    return {
+      size: brush.size,
+      onstart: (point, event) => {
+        session.startStroke({ ...brush, mode: otherMode(onlyAlt(event)) });
+        session.paint([onImage(point)]);
+      },
+      onpaint: (points) => session.paint(points.map(onImage)),
+      onend: () => session.commit(),
+      oncancel: () => session.cancel()
+    };
+  });
+
   /** The PNG as it is now. */
   async function png(): Promise<Blob> {
     session.commit();
@@ -195,18 +270,47 @@
     working = null;
   }
 
-  const choose = (next: Tool) => (tool = tool === next ? null : next);
+  function open(next: Tool | null) {
+    // A stroke or a drag that is still going on ends with its tool.
+    if (tool !== next) session.commit();
+    tool = next;
+  }
+  const choose = (next: Tool) => open(tool === next ? null : next);
+
+  function useBrush(mode: BrushSettings['mode']) {
+    open('brush');
+    brush = { ...brush, mode };
+  }
+
+  const resize = (by: -1 | 1) => (brush = { ...brush, size: nextSize(brush.size, by) });
+
+  /** Whether Alt is held on its own: with Ctrl it is AltGr, which types characters. */
+  const onlyAlt = (event: MouseEvent | KeyboardEvent) =>
+    event.altKey && !event.ctrlKey && !event.metaKey;
+
+  /** The pressed letter. Greek, Cyrillic and others have no Latin one, so there its place counts. */
+  function letterOf({ key, code }: KeyboardEvent): string {
+    const place = key.length === 1 && key > '\x7f' ? /^Key([A-Z])$/.exec(code)?.[1] : undefined;
+    return (place ?? key).toLowerCase();
+  }
 
   function keydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.altKey) return;
+    if (!onlyAlt(event)) alt = false;
+    if (event.defaultPrevented) return;
     const target = event.target as HTMLElement;
     if (target.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
     const typing = target.matches(
       'textarea, input:not([type="range"], [type="checkbox"]), [contenteditable="true"]'
     );
     if (typing) return;
+    if (event.key === 'Alt' && onlyAlt(event) && tool === 'brush') {
+      alt = true;
+      // Windows would go to the menu of the browser.
+      event.preventDefault();
+    }
+    if (event.altKey) return;
     const mod = event.ctrlKey || event.metaKey;
-    const key = event.key.toLowerCase();
+    const key = letterOf(event);
 
     if (mod && key === 'z' && !event.shiftKey) session.undo();
     else if (mod && (key === 'y' || (key === 'z' && event.shiftKey))) session.redo();
@@ -216,10 +320,14 @@
     else if (mod) return;
     else if (event.shiftKey && event.code === 'Digit1') preview?.fit();
     else if (key === 'c') choose('crop');
+    else if (key === 'b') useBrush('erase');
+    else if (key === 'r') useBrush('restore');
+    else if (tool === 'brush' && event.code === 'BracketLeft') resize(-1);
+    else if (tool === 'brush' && event.code === 'BracketRight') resize(1);
     else if (key === 'x') holding = true;
     else if (key === 'escape') {
-      if (!preview?.cancelDrag()) tool = null;
-    } else if (key === 'enter' && tool && !target.closest('button, a')) tool = null;
+      if (!preview?.cancelDrag()) open(null);
+    } else if (key === 'enter' && tool && !target.closest('button, a')) open(null);
     else return;
     event.preventDefault();
   }
@@ -228,9 +336,13 @@
 <svelte:window
   onkeydown={keydown}
   onkeyup={(event) => {
-    if (event.key.toLowerCase() === 'x') holding = false;
+    if (letterOf(event) === 'x') holding = false;
+    if (event.key === 'Alt') {
+      if (alt) event.preventDefault();
+      alt = false;
+    }
   }}
-  onblur={() => (holding = false)}
+  onblur={() => (holding = alt = false)}
 />
 
 <div class="flex flex-wrap items-center gap-2 border-b border-border bg-panel px-4 py-2">
@@ -292,10 +404,10 @@
     aria-label="Tools"
   >
     <CutoutToolbar {session} bind:compare />
-    <div class="flex gap-1">
+    <div class="grid grid-cols-2 gap-1">
       {#each TOOLS as { id, label, icon: Icon } (id)}
         <Button
-          class="flex-1 aria-pressed:!border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)]"
+          class="aria-pressed:!border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)]"
           aria-pressed={tool === id}
           onclick={() => choose(id)}
         >
@@ -313,7 +425,9 @@
       Trim empty edges
     </label>
 
-    {#if tool === 'crop'}
+    {#if tool === 'brush'}
+      <BrushTool bind:brush bind:showRemoved mode={otherMode(alt)} />
+    {:else if tool === 'crop'}
       <CropPanel {session} bind:choice={cropChoice} />
     {:else if tool === 'shape'}
       <ShapePanel {session} />
@@ -358,6 +472,7 @@
         whole={holding}
         background={session.background}
         {overlay}
+        {painter}
       />
       <p
         class="pointer-events-none absolute bottom-2 left-2 rounded-control bg-panel px-2 py-1 text-xs text-muted tabular-nums"

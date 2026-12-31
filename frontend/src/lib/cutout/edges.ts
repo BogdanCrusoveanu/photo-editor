@@ -1,6 +1,7 @@
 // The edge of a cutout: softer, further in or out, and without the colour of the old background.
 // Pixel work only.
 
+import { grown, overlap, type Box } from './boxes.ts';
 import type { Pixels } from './compose.ts';
 
 export type Edges = {
@@ -132,6 +133,42 @@ export function refine(
 }
 
 /**
+ * 1 for each pixel with a removed one at most `REACH` away on both axes. Row by row in both
+ * directions, because going down the columns is slow in a large image.
+ */
+function nearRemoved(mask: Uint8Array, width: number, height: number): Uint8Array {
+  /** The same, but only along the row. */
+  const inRow = new Uint8Array(mask.length);
+  for (let y = 0; y < height; y++) {
+    const start = y * width;
+    for (let x = 0, since = REACH + 1; x < width; x++) {
+      since = mask[start + x] === 0 ? 0 : since + 1;
+      if (since <= REACH) inRow[start + x] = 1;
+    }
+    for (let x = width - 1, since = REACH + 1; x >= 0; x--) {
+      since = mask[start + x] === 0 ? 0 : since + 1;
+      if (since <= REACH) inRow[start + x] = 1;
+    }
+  }
+  const near = new Uint8Array(mask.length);
+  /** For each column, how many rows ago the last one was. */
+  const since = new Int32Array(width);
+  const pass = (y: number) => {
+    const start = y * width;
+    for (let x = 0; x < width; x++) {
+      const rows = inRow[start + x] === 1 ? 0 : since[x]! + 1;
+      since[x] = rows;
+      if (rows <= REACH) near[start + x] = 1;
+    }
+  };
+  since.fill(REACH + 1);
+  for (let y = 0; y < height; y++) pass(y);
+  since.fill(REACH + 1);
+  for (let y = height - 1; y >= 0; y--) pass(y);
+  return near;
+}
+
+/**
  * The image in which every half-transparent pixel of the edge has the colour of the nearest fully
  * kept one (those inside the subject keep theirs), so that nothing of the old background shines through. Transparency stays as it is. It is
  * the image given if no pixel had to change.
@@ -140,9 +177,8 @@ export function cleanFringe(source: Pixels, mask: Uint8Array): Pixels {
   // Without a removed pixel there is no edge, and nothing to work out.
   if (!mask.includes(0)) return source;
   const { width, height, data } = source;
-  /** 0 where a removed pixel is close by. */
-  const outside = shiftEdge(mask, width, height, -REACH);
-  const soft = (i: number) => mask[i]! > 0 && mask[i]! < 255 && outside[i] === 0;
+  const edge = nearRemoved(mask, width, height);
+  const soft = (i: number) => mask[i]! > 0 && mask[i]! < 255 && edge[i] === 1;
   const kept = (i: number) => mask[i] === 255 && data[i * 4 + 3] === 255;
 
   /** 1 for each pixel that has its colour. */
@@ -186,6 +222,84 @@ export function cleanFringe(source: Pixels, mask: Uint8Array): Pixels {
   }
   return { width, height, data: cleaned };
 }
+
+/** How far a change of the mask can reach in the refined one. */
+const spread = ({ soft, shift }: Edges) => soft + Math.abs(shift);
+
+/** How far a change of the refined mask can reach in the cleaned image: out to it and back. */
+const FRINGE = 2 * REACH + 1;
+
+/** How far a change of the mask can reach in the picture. */
+export const reachOf = (edges: Edges) => spread(edges) + FRINGE;
+
+/** A box of an image with `channels` bytes per pixel. All of it is the array itself, not a copy. */
+function take<T extends Uint8Array | Uint8ClampedArray<ArrayBuffer>>(
+  data: T,
+  width: number,
+  box: Box,
+  channels: number
+): T {
+  if (box.w * box.h * channels === data.length) return data;
+  const part = new (data.constructor as new (length: number) => T)(box.w * box.h * channels);
+  for (let y = 0; y < box.h; y++) {
+    const start = ((box.y + y) * width + box.x) * channels;
+    part.set(data.subarray(start, start + box.w * channels), y * box.w * channels);
+  }
+  return part;
+}
+
+/** Copies `inner` from `part`, which holds `outer`, to its place in `data`. */
+function place(
+  data: Uint8Array | Uint8ClampedArray,
+  width: number,
+  part: Uint8Array | Uint8ClampedArray,
+  outer: Box,
+  inner: Box,
+  channels: number
+) {
+  for (let y = inner.y; y < inner.y + inner.h; y++) {
+    const from = ((y - outer.y) * outer.w + inner.x - outer.x) * channels;
+    const to = (y * width + inner.x) * channels;
+    data.set(part.subarray(from, from + inner.w * channels), to);
+  }
+}
+
+/** `box` and what is `by` pixels around it, as far as the image goes. */
+const near = (box: Box, by: number, width: number, height: number) =>
+  overlap(grown(box, by), { x: 0, y: 0, w: width, h: height })!;
+
+/**
+ * Brings `refined`, made earlier by `refine`, up to date after `mask` changed inside `box`. The
+ * result is the same as doing all of it again, for the price of the box.
+ */
+export function refineBox(
+  refined: Uint8Array,
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  edges: Edges,
+  box: Box
+) {
+  const inner = near(box, spread(edges), width, height);
+  const outer = near(inner, spread(edges), width, height);
+  const part = refine(take(mask, width, outer, 1), outer.w, outer.h, edges);
+  place(refined, width, part, outer, inner, 1);
+}
+
+/** The same for `cleaned`, made by `cleanFringe`, after the refined `mask` changed inside `box`. */
+export function cleanBox(cleaned: Pixels, source: Pixels, mask: Uint8Array, box: Box) {
+  const { width, height } = source;
+  const inner = near(box, FRINGE, width, height);
+  const outer = near(inner, FRINGE, width, height);
+  const part = cleanFringe(
+    { width: outer.w, height: outer.h, data: take(source.data, width, outer, 4) },
+    take(mask, width, outer, 1)
+  );
+  place(cleaned.data, width, part.data, outer, inner, 4);
+}
+
+/** How far a refined mask differs around a changed box. */
+export const refinedBox = (box: Box, edges: Edges) => grown(box, spread(edges));
 
 /** Of two masks, what both keep. */
 export function smaller(a: Uint8Array, b: Uint8Array): Uint8Array {

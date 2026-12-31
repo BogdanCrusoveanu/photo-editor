@@ -31,7 +31,9 @@
 | Show all shortcuts | ? |
 
 PNG creator: B erase brush, R restore brush, W wand, C crop, `[` and `]` brush size, X hold to see the original,
-Enter use the suggestion, Escape ignore it, Mod+S save to My PNGs.
+Enter use the suggestion, Escape ignore it, Mod+S save to My PNGs. While Alt is held, the brush does the other of erase and
+restore. One finger, a pen or the main button paints; two fingers, the wheel or the middle button move the picture. A second
+finger takes back what the first one painted, and fingers do nothing while a pen or the mouse paints.
 
 Rules:
 

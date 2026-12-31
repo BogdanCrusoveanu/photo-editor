@@ -1,9 +1,10 @@
 // One image in the PNG creator: its pixels, what the tools say about it, and undo.
 
 import type { ShapeSpec } from '#lib/doc/types.ts';
-import { inside, type Box } from './boxes.ts';
+import { grown, inside, union, type Box } from './boxes.ts';
+import { Stroke, type Brush, type Point } from './brush.ts';
 import { regionOf, type ComposeInput, type Pixels, type Size } from './compose.ts';
-import { cleanFringe, refine, smaller, type Edges } from './edges.ts';
+import { cleanBox, reachOf, refineBox, refinedBox, smaller, type Edges } from './edges.ts';
 import { History, type Step } from './history.ts';
 
 /** The longest side of an image. A larger one is scaled down when it is opened. */
@@ -49,7 +50,7 @@ export function lockedSize(region: Size, side: 'width' | 'height', length: numbe
 
 export class CutoutSession {
   readonly source: Pixels;
-  /** One byte per pixel, 255 = keep. Change it with `changeMask` only. */
+  /** One byte per pixel, 255 = keep. Change it with `changeMask` and the strokes only. */
   readonly mask: Uint8Array;
   #maskVersion = $state(0);
   #values: Values = $state.raw() as Values;
@@ -65,11 +66,17 @@ export class CutoutSession {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, nothing is drawn from it
   #regions = new Map<string, Size | null>();
   // More caches: working out an edge looks at every pixel several times.
-  #cut: { version: number; cut: boolean } | null = null;
   /** The last two edges: the one before a change and the one during it are asked for in turn. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, nothing is drawn from it
-  #edged = new Map<string, Uint8Array>();
-  #cleaned: { mask: Uint8Array; version: number; source: Pixels } | null = null;
+  #edged = new Map<string, { mask: Uint8Array; stale: Box | null }>();
+  #cleaned: { mask: Uint8Array; source: Pixels; stale: Box | null } | null = null;
+  /** How many pixels are not fully kept, and a box that has them all. */
+  #removed = 0;
+  #removedBox: Box | null = null;
+  /** Where the mask changed since `takeChanged`. */
+  #changed: Box | null = null;
+  /** The stroke that is being painted. */
+  #stroke: Stroke | null = null;
   #opaque: Uint8Array | null = null;
 
   constructor(source: Pixels, name: string) {
@@ -112,11 +119,29 @@ export class CutoutSession {
   get input(): ComposeInput {
     const settings = this.settings;
     const mask = this.#refined(this.#values.edges);
-    if (this.#cleaned?.mask !== mask || this.#cleaned.version !== this.#maskVersion) {
-      const source = this.isCut ? cleanFringe(this.source, mask) : this.source;
-      this.#cleaned = { mask, version: this.#maskVersion, source };
+    if (!this.isCut) return { ...settings, mask };
+    if (this.#cleaned?.mask !== mask) {
+      // Without a removed pixel it would be the image itself, so only their box is worked out.
+      const source = { ...this.source, data: this.source.data.slice() };
+      this.#cleaned = { mask, source, stale: this.#removedBox };
     }
-    return { ...settings, source: this.#cleaned.source, mask };
+    const cleaned = this.#cleaned;
+    if (cleaned.stale) {
+      const box = refinedBox(cleaned.stale, this.#values.edges);
+      cleanBox(cleaned.source, this.source, mask, box);
+      cleaned.stale = null;
+    }
+    return { ...settings, source: cleaned.source, mask };
+  }
+
+  /**
+   * Where `input` may differ because the mask changed since the last call, or `null`. The box can
+   * reach past the image.
+   */
+  takeChanged(): Box | null {
+    const changed = this.#changed;
+    this.#changed = null;
+    return changed && grown(changed, reachOf(this.#values.edges));
   }
 
   /** The picture as it was opened, with the same tools. */
@@ -127,23 +152,26 @@ export class CutoutSession {
 
   /** Whether any part of the image is taken away. */
   get isCut() {
-    if (this.#cut?.version !== this.#maskVersion) {
-      const cut = this.mask.some((keep) => keep < 255);
-      this.#cut = { version: this.#maskVersion, cut };
-    }
-    return this.#cut.cut;
+    void this.#maskVersion;
+    return this.#removed + (this.#stroke?.removed ?? 0) > 0;
   }
 
   #refined(edges: Edges): Uint8Array {
-    if (!this.isCut) return this.mask;
-    const key = `${this.#maskVersion} ${edges.soft} ${edges.shift}`;
-    let mask = this.#edged.get(key);
-    if (!mask) {
-      mask = refine(this.mask, this.source.width, this.source.height, edges);
-      this.#edged.set(key, mask);
+    if (!this.isCut || (edges.soft === 0 && edges.shift === 0)) return this.mask;
+    const key = `${edges.soft} ${edges.shift}`;
+    let edged = this.#edged.get(key);
+    if (!edged) {
+      // Where nothing is removed, the edge settings change nothing.
+      edged = { mask: this.mask.slice(), stale: this.#removedBox };
+      this.#edged.set(key, edged);
       if (this.#edged.size > 2) this.#edged.delete(this.#edged.keys().next().value!);
     }
-    return mask;
+    if (edged.stale) {
+      const { width, height } = this.source;
+      refineBox(edged.mask, this.mask, width, height, edges, edged.stale);
+      edged.stale = null;
+    }
+    return edged.mask;
   }
 
   /** Takes away what `keep` does not keep, in one step. Says whether that changed anything. */
@@ -155,20 +183,19 @@ export class CutoutSession {
 
   /** Whether the picture is the image as it was opened. */
   get untouched() {
-    void this.#maskVersion;
     const { output, ...values } = this.#values;
     const { output: startOutput, ...start } = this.#start;
     return (
       same(values, start) &&
       output.width === startOutput.width &&
       output.height === startOutput.height &&
-      this.mask.every((keep) => keep === 255)
+      !this.isCut
     );
   }
 
   get canUndo() {
     void this.#steps;
-    return this.#history.canUndo || this.#before !== null;
+    return this.#history.canUndo || this.#before !== null || !!this.#stroke?.box;
   }
 
   get canRedo() {
@@ -184,6 +211,7 @@ export class CutoutSession {
   }
 
   commit() {
+    this.#endStroke();
     const before = this.#before;
     this.#before = null;
     if (!before || same(before, this.#values)) return;
@@ -192,6 +220,15 @@ export class CutoutSession {
   }
 
   cancel() {
+    const box = this.#stroke?.box;
+    if (box) {
+      const before = this.#read(this.#stroke!.before, box);
+      this.#removed += this.#stroke!.removed;
+      this.#stroke = null;
+      this.#write(box, before);
+      this.#steps++;
+    }
+    this.#stroke = null;
     if (!this.#before) return;
     this.#values = this.#before;
     this.#before = null;
@@ -205,6 +242,44 @@ export class CutoutSession {
     this.commit();
   }
 
+  /** Starts a stroke of the brush. `commit` makes it one step, `cancel` takes it back. */
+  startStroke(brush: Brush) {
+    this.commit();
+    const { width, height } = this.source;
+    this.#stroke = new Stroke({ width, height, data: this.mask }, brush);
+  }
+
+  /** Paints on to these points of the image. Does nothing once the stroke has ended. */
+  paint(points: Point[]) {
+    const box = this.#stroke?.add(points);
+    if (!box) return;
+    this.#touch(box);
+    this.#steps++;
+  }
+
+  #endStroke() {
+    const stroke = this.#stroke;
+    if (!stroke) return;
+    this.#removed += stroke.removed;
+    this.#stroke = null;
+    const { box } = stroke;
+    if (!box) return;
+    if (this.#removed === 0) this.#removedBox = null;
+    const before = this.#read(stroke.before, box);
+    this.#history.push({ kind: 'mask', box, before, after: this.#read(this.mask, box) });
+    this.#steps++;
+  }
+
+  /** The part of a mask of the whole image that is inside `box`. */
+  #read(mask: Uint8Array, box: Box): Uint8Array {
+    const part = new Uint8Array(box.w * box.h);
+    for (let y = 0; y < box.h; y++) {
+      const start = (box.y + y) * this.source.width + box.x;
+      part.set(mask.subarray(start, start + box.w), y * box.w);
+    }
+    return part;
+  }
+
   /** Sets the mask inside `box` to `after`, one byte per pixel of the box. */
   changeMask(box: Box, after: Uint8Array) {
     this.commit();
@@ -212,11 +287,7 @@ export class CutoutSession {
     if (!same(area, box) || after.length !== box.w * box.h) {
       throw new RangeError('The mask change does not fit the image.');
     }
-    const before = new Uint8Array(after.length);
-    for (let y = 0; y < box.h; y++) {
-      const start = (box.y + y) * this.source.width + box.x;
-      before.set(this.mask.subarray(start, start + box.w), y * box.w);
-    }
+    const before = this.#read(this.mask, box);
     if (before.every((keep, i) => keep === after[i])) return;
     this.#write(box, after);
     this.#history.push({ kind: 'mask', box, before, after: after.slice() });
@@ -243,8 +314,21 @@ export class CutoutSession {
   #write(box: Box, bytes: Uint8Array) {
     for (let y = 0; y < box.h; y++) {
       const start = (box.y + y) * this.source.width + box.x;
-      this.mask.set(bytes.subarray(y * box.w, (y + 1) * box.w), start);
+      for (let x = 0; x < box.w; x++) {
+        const next = bytes[y * box.w + x]!;
+        this.#removed += (next < 255 ? 1 : 0) - (this.mask[start + x]! < 255 ? 1 : 0);
+        this.mask[start + x] = next;
+      }
     }
+    this.#touch(box);
+  }
+
+  /** The mask has changed inside `box`: what was worked out from it is no longer right there. */
+  #touch(box: Box) {
+    this.#removedBox = this.isCut ? union(this.#removedBox, box) : null;
+    for (const edged of this.#edged.values()) edged.stale = union(edged.stale, box);
+    if (this.#cleaned) this.#cleaned.stale = union(this.#cleaned.stale, box);
+    this.#changed = union(this.#changed, box);
     this.#maskVersion++;
   }
 

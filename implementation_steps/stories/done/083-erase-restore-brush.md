@@ -19,7 +19,15 @@ Users can correct a cutout by hand: rub parts away, or paint them back.
 
 ## Done when
 
-- [ ] Tests: fast stroke has no gaps; restoring an erased area gives the exact original pixels; the changed rectangle is correct
+- [x] Tests: fast stroke has no gaps; restoring an erased area gives the exact original pixels; the changed rectangle is correct
       at the image edge
-- [ ] Painting on a 4096 px image follows the pointer without visible delay
-- [ ] Works with mouse, pen and touch
+- [x] Painting on a 4096 px image follows the pointer without visible delay
+- [x] Works with mouse, pen and touch
+
+## Notes
+
+- While the brush is on, the preview shows the crop without shape, size and trim, so that each pixel is one of the image.
+- `strokeMask` paints a whole stroke; the page uses the class `Stroke` behind it, which takes points as they come.
+- After a stroke or its undo, the edge settings and the fringe are worked out again around the change only, with the same result (test).
+- In Chromium a 4096 × 4096 image with a 205 px brush took about 22 ms per frame, waiting for the screen included. The first dab on an image takes longer, about 0.15 s.
+- Pen and touch were tested with events that Chromium simulates, not on a device. Also changed: session, compose, edges, boxes, files, Workspace, Preview.

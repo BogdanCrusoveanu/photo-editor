@@ -6,7 +6,7 @@
   import { clampView, fitView, zoomAt, type View } from '#lib/editor/render/view.ts';
   import { dragBox, type Box, type Handle } from './boxes.ts';
   import type { Pixels, Size } from './compose.ts';
-  import { paint } from './files.ts';
+  import { paint, paintPart } from './files.ts';
   import type { ShapeSpec } from '#lib/doc/types.ts';
   import type { Background } from './session.svelte.ts';
 
@@ -23,6 +23,16 @@
     oncancel: () => void;
   };
 
+  /** What a brush does on the picture. Points are in pixels of the picture that is shown. */
+  export type Painter = {
+    /** How wide the brush is, in the same pixels. */
+    size: number;
+    onstart: (point: { x: number; y: number }, event: PointerEvent) => void;
+    onpaint: (points: { x: number; y: number }[]) => void;
+    onend: () => void;
+    oncancel: () => void;
+  };
+
   type Props = {
     picture: Pixels;
     /** The picture as it was, to compare with. `null`: nothing is compared. */
@@ -33,6 +43,8 @@
     full: Size;
     background: Background;
     overlay: Overlay | null;
+    /** One finger or the main button paints, instead of moving the picture. */
+    painter?: Painter | null;
     /** The zoom that is on, for the top bar. */
     zoom?: number;
   };
@@ -44,6 +56,7 @@
     full,
     background,
     overlay,
+    painter = null,
     zoom = $bindable(1)
   }: Props = $props();
 
@@ -79,6 +92,11 @@
     paint(canvas, picture);
   });
 
+  /** Draws a part of the picture again, whose top left corner is at (x, y). */
+  export function redraw(part: Pixels, x: number, y: number) {
+    paintPart(canvas, part, x, y);
+  }
+
   $effect(() => {
     if (beforeCanvas && before) paint(beforeCanvas, before);
   });
@@ -109,8 +127,13 @@
   // With more or less room, a zoom that was chosen stays.
   $effect(() => {
     if (!width || !height) return;
-    untrack(() => (fitted ? fit() : move(view)));
+    // Not under a brush that is painting.
+    untrack(() => {
+      if (!painting) settle();
+    });
   });
+
+  const settle = () => (fitted ? fit() : move(view));
 
   $effect(() => {
     zoom = view.zoom;
@@ -138,14 +161,60 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing is drawn from it
   const pointers = new Map<number, { x: number; y: number }>();
 
+  /** The pointer that paints. */
+  let painting: { id: number; type: string } | null = null;
+  /** Where the circle of the brush is. */
+  let hover = $state.raw<{ x: number; y: number } | null>(null);
+
+  /** Where on the picture. */
+  const onPicture = (event: PointerEvent) => {
+    const { x, y } = at(event);
+    return { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom };
+  };
+
+  /** Ends the stroke that is going on, if there is one, and keeps it or takes it back. */
+  function stopPainting(keep: boolean): boolean {
+    if (!painting) return false;
+    if (painting.type === 'touch') hover = null;
+    painting = null;
+    if (keep) painter?.onend();
+    else painter?.oncancel();
+    settle();
+    return true;
+  }
+
   function pointerdown(event: PointerEvent) {
     if (event.button !== 0 && event.button !== 1) return;
     event.preventDefault();
+    // As a click would without the line above, so that the next keys are not typed into a field.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (painting) {
+      // A palm that rests on the screen does nothing while a pen or the mouse paints.
+      if (painting.type !== 'touch') return;
+      // A second finger makes it a pinch, and a pen takes over from the palm that came before it.
+      stopPainting(false);
+      if (event.pointerType !== 'touch') pointers.clear();
+    }
     stage.setPointerCapture(event.pointerId);
+    const paints = painter && event.button === 0 && pointers.size === 0;
     pointers.set(event.pointerId, at(event));
+    if (!paints) return;
+    painting = { id: event.pointerId, type: event.pointerType };
+    hover = at(event);
+    painter?.onstart(onPicture(event), event);
   }
 
   function pointermove(event: PointerEvent) {
+    if (painter && (event.pointerType !== 'touch' || painting?.id === event.pointerId)) {
+      hover = at(event);
+    }
+    if (painting?.id === event.pointerId) {
+      pointers.set(event.pointerId, at(event));
+      // Every place the pointer was at since the last event, not only where it is now.
+      const all = event.getCoalescedEvents?.() ?? [];
+      painter?.onpaint((all.length ? all : [event]).map(onPicture));
+      return;
+    }
     const from = pointers.get(event.pointerId);
     if (!from) return;
     const to = at(event);
@@ -163,6 +232,12 @@
   }
 
   function release(event: PointerEvent) {
+    if (painting?.id === event.pointerId) {
+      const kept = event.type !== 'pointercancel';
+      // The last bit of a fast stroke can come with the release only.
+      if (kept) painter?.onpaint([onPicture(event)]);
+      stopPainting(kept);
+    }
     pointers.delete(event.pointerId);
   }
 
@@ -215,6 +290,11 @@
 
   /** Takes back the drag that is going on. Says whether there was one. */
   export function cancelDrag(): boolean {
+    if (painting) {
+      // The button is still down, and would move the picture from here on.
+      pointers.delete(painting.id);
+      return stopPainting(false);
+    }
     if (!drag) return false;
     drag = null;
     overlay?.oncancel();
@@ -233,12 +313,14 @@
   bind:clientWidth={width}
   bind:clientHeight={height}
   class="relative size-full touch-none overflow-hidden"
+  style:cursor={painter ? (painter.size * view.zoom < 8 ? 'crosshair' : 'none') : null}
   role="group"
   aria-label="Preview"
   onpointerdown={pointerdown}
   onpointermove={pointermove}
   onpointerup={release}
   onpointercancel={release}
+  onpointerleave={() => (hover = null)}
   {@attach wheeled}
 >
   <div
@@ -297,6 +379,16 @@
         event.currentTarget.focus();
       }}
       onpointermove={divide}
+    ></div>
+  {/if}
+
+  {#if painter && hover}
+    <div
+      class="brush pointer-events-none absolute rounded-full"
+      style:left="{hover.x}px"
+      style:top="{hover.y}px"
+      style:width="{painter.size * view.zoom}px"
+      style:height="{painter.size * view.zoom}px"
     ></div>
   {/if}
 
@@ -365,6 +457,14 @@
     border: 2px solid var(--accent);
     border-radius: 8px;
     background: #fff;
+  }
+
+  /* White and black, to be seen on any picture. */
+  .brush {
+    transform: translate(-50%, -50%);
+    box-shadow:
+      0 0 0 1px #fff,
+      0 0 0 2px #000;
   }
 
   /* What lies outside the box is dimmed. */

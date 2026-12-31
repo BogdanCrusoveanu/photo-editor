@@ -70,6 +70,16 @@ export function paint(canvas: HTMLCanvasElement, { width, height, data }: Pixels
   canvas.getContext('2d')?.putImageData(new ImageData(data, width, height), 0, 0);
 }
 
+/** Puts pixels on a part of the canvas, whose top left corner is at (x, y). */
+export function paintPart(
+  canvas: HTMLCanvasElement,
+  { width, height, data }: Pixels,
+  x: number,
+  y: number
+) {
+  canvas.getContext('2d')?.putImageData(new ImageData(data, width, height), x, y);
+}
+
 export async function toPng(pixels: Pixels): Promise<Blob> {
   const canvas = document.createElement('canvas');
   try {
