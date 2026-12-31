@@ -31,6 +31,7 @@ import { textsOf, toggleBold, toggleItalic } from '#lib/doc/textItems.ts';
 import type { DesignDoc, Lock, PhotoItem, TextItem } from '#lib/doc/types.ts';
 import type { MenuChoices } from '#lib/ui/MenuItems.svelte';
 import { duplicateSelection } from './clipboard.ts';
+import type { PhotoCutouts } from './cutout.svelte.ts';
 import { copiedLook } from './look.svelte.ts';
 import type { EditorStore, Tool } from './store.svelte.ts';
 import { addText } from './tools/text.ts';
@@ -54,6 +55,13 @@ export interface Shell {
   /** The middle of what is on screen, in design pixels. */
   middle(): Point;
   report(message: string, action?: { label: string; run: () => void }): void;
+  /** Removes and restores the backgrounds of photos. */
+  cutouts: Pick<
+    PhotoCutouts,
+    'available' | 'remove' | 'restore' | 'isWorking' | 'isKnown' | 'isCutout' | 'hasOriginal'
+  >;
+  /** Opens a photo in the PNG creator. */
+  editCutout(id: string): void;
 }
 
 export interface Command {
@@ -82,6 +90,25 @@ export type FilledFrame = PhotoItem & { content: NonNullable<PhotoItem['content'
 export function selectedPhoto(store: EditorStore): FilledFrame | null {
   const frame = selectedFrame(store);
   return frame?.content ? (frame as FilledFrame) : null;
+}
+
+export type CutoutCommand = 'removeBackground' | 'restoreBackground' | 'editCutout';
+
+/** What can be done about the background of the selected photo, the main one first. */
+export function cutoutCommands(store: EditorStore, { cutouts }: Shell): CutoutCommand[] {
+  const photo = selectedPhoto(store);
+  if (!photo) return [];
+  const { assetId } = photo.content;
+  if (cutouts.hasOriginal(assetId)) return ['restoreBackground', 'editCutout'];
+  if (cutouts.isCutout(assetId) || !cutouts.available) return ['editCutout'];
+  return ['removeBackground', 'editCutout'];
+}
+
+/** Whether the background of the selected photo is being removed, or not known yet. */
+export function isCutoutBusy(store: EditorStore, { cutouts }: Shell): boolean {
+  const photo = selectedPhoto(store);
+  if (!photo) return false;
+  return cutouts.isWorking(photo.id) || !cutouts.isKnown(photo.content.assetId);
 }
 
 /** The selected item, if it is one text. */
@@ -218,6 +245,24 @@ function editPhoto(
       return photo !== null && canEdit(photo) && (always || edited(store) !== store.doc);
     },
     run: (store) => store.change(label, () => edited(store))
+  } satisfies Command;
+}
+
+/** Something about the background of the selected photo, which also ends adjusting it. */
+function background(id: string, label: string, run: (id: string, shell: Shell) => void) {
+  return {
+    id,
+    label,
+    isEnabled: (store) => {
+      const photo = selectedPhoto(store);
+      return store.live === null && photo !== null && canEdit(photo);
+    },
+    run: (store, shell) => {
+      const photo = selectedPhoto(store);
+      if (!photo) return;
+      store.finish();
+      run(photo.id, shell);
+    }
   } satisfies Command;
 }
 
@@ -358,6 +403,13 @@ export const commands = {
       if (photo) shell.replacePhoto(photo.id);
     }
   },
+  removeBackground: background('removeBackground', 'Remove background', (id, { cutouts }) =>
+    cutouts.remove(id)
+  ),
+  restoreBackground: background('restoreBackground', 'Restore background', (id, { cutouts }) =>
+    cutouts.restore(id)
+  ),
+  editCutout: background('editCutout', 'Edit cutout', (id, shell) => shell.editCutout(id)),
   addFrame: {
     id: 'addFrame',
     label: 'Add empty frame',

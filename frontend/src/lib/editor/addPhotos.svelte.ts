@@ -47,7 +47,7 @@ export type PhotoAdderOptions = {
 };
 
 /** Reads a photo without the server. Resolves to `null` if the browser cannot. */
-function openImage(file: File): Promise<HTMLImageElement | null> {
+export function openImage(file: Blob): Promise<HTMLImageElement | null> {
   const url = URL.createObjectURL(file);
   return new Promise<HTMLImageElement | null>((resolve) => {
     const image = new Image();

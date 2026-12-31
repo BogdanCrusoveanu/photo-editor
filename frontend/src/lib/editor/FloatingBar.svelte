@@ -4,9 +4,12 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
   import Crop from '@lucide/svelte/icons/crop';
+  import Eraser from '@lucide/svelte/icons/eraser';
   import Expand from '@lucide/svelte/icons/expand';
+  import ImageIcon from '@lucide/svelte/icons/image';
   import Lock from '@lucide/svelte/icons/lock';
   import LockOpen from '@lucide/svelte/icons/lock-open';
+  import PencilLine from '@lucide/svelte/icons/pencil-line';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Type from '@lucide/svelte/icons/type';
   import type { Component } from 'svelte';
@@ -16,6 +19,8 @@
   import Menu from '#lib/ui/Menu.svelte';
   import {
     commands,
+    cutoutCommands,
+    isCutoutBusy,
     lockChoices,
     lockLabel,
     selectedPhoto,
@@ -31,6 +36,14 @@
   let { shell }: { shell: Shell } = $props();
 
   const store = getEditor();
+
+  const CUTOUT_ICONS = {
+    removeBackground: Eraser,
+    restoreBackground: ImageIcon,
+    editCutout: PencilLine
+  };
+  /** The other ones are in the menu of the photo and in the properties: a phone has no room here. */
+  const cutoutCommand = $derived(cutoutCommands(store, shell)[0]);
 
   let lockPart = $state<HTMLElement>();
   /** Whether a lock was chosen since the menu was opened. */
@@ -81,12 +94,12 @@
   });
 </script>
 
-{#snippet button(id: CommandId, Icon: Component<{ size?: number }>, label?: string)}
+{#snippet button(id: CommandId, Icon: Component<{ size?: number }>, label?: string, busy = false)}
   {const command: Command = $derived(commands[id])}
   <IconButton
     label={label ?? command.label}
     shortcut={keysOf(id)}
-    disabled={!command.isEnabled(store)}
+    disabled={busy || !command.isEnabled(store)}
     onclick={() => command.run(store, shell)}
   >
     <Icon size={16} />
@@ -111,6 +124,14 @@
       {#if selectedPhoto(store)}
         {@render button('adjustPhoto', Crop)}
         {@render button('fillDesign', Expand)}
+        {#if cutoutCommand}
+          {@render button(
+            cutoutCommand,
+            CUTOUT_ICONS[cutoutCommand],
+            undefined,
+            isCutoutBusy(store, shell)
+          )}
+        {/if}
       {/if}
       {#if selectedText(store)}
         {@render button('editText', Type)}

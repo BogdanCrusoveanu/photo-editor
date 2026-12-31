@@ -248,7 +248,9 @@ describe('the keyboard', () => {
       clipboard: vi.fn(),
       photoSize: vi.fn(),
       middle: vi.fn(),
-      report: vi.fn()
+      report: vi.fn(),
+      editCutout: vi.fn(),
+      cutouts: {} as Shell['cutouts']
     };
     const keyboard = new Keyboard(store, shell satisfies Shell, 'other');
     const send = (type: 'down' | 'up', press: Press) => {

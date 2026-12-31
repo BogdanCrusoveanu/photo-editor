@@ -295,7 +295,9 @@ test('zoom, fit, save, export and help are asked of the editor around the store'
     clipboard: vi.fn(),
     photoSize: vi.fn(),
     middle: vi.fn(),
-    report: vi.fn()
+    report: vi.fn(),
+    editCutout: vi.fn(),
+    cutouts: {} as Shell['cutouts']
   };
   const names = [
     'zoomIn',

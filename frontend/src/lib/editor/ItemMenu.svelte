@@ -7,6 +7,8 @@
   import type { MenuItem } from '#lib/ui/MenuItems.svelte';
   import {
     commands,
+    cutoutCommands,
+    isCutoutBusy,
     lockLabel,
     selectedPhoto,
     selectedText,
@@ -29,12 +31,15 @@
     if (items.length > 0) menu?.show(at);
   }
 
-  function entry(id: CommandId, { danger = false, label = commands[id].label } = {}): MenuItem {
+  function entry(
+    id: CommandId,
+    { danger = false, busy = false, label = commands[id].label } = {}
+  ): MenuItem {
     const command: Command = commands[id];
     return {
       label,
       shortcut: keysOf(id),
-      disabled: !command.isEnabled(store),
+      disabled: busy || !command.isEnabled(store),
       danger,
       onselect: () => command.run(store, shell)
     };
@@ -48,7 +53,16 @@
   );
   const ofSelection = $derived<MenuItem[]>([
     ...(selectedPhoto(store)
-      ? [entry('adjustPhoto'), entry('replacePhoto'), entry('fillDesign'), 'separator' as const]
+      ? [
+          entry('adjustPhoto'),
+          entry('replacePhoto'),
+          entry('fillDesign'),
+          'separator' as const,
+          ...cutoutCommands(store, shell).map((id) =>
+            entry(id, { busy: isCutoutBusy(store, shell) })
+          ),
+          'separator' as const
+        ]
       : []),
     ...(commands.copyLook.isEnabled(store) || commands.pasteLook.isEnabled(store)
       ? [entry('copyLook'), entry('pasteLook'), 'separator' as const]

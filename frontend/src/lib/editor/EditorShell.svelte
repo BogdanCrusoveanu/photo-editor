@@ -6,6 +6,7 @@
   import { on } from 'svelte/events';
   import { MediaQuery } from 'svelte/reactivity';
   import { beforeNavigate, goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { ApiError, get } from '#lib/api/client.ts';
   import type { Design } from '#lib/api/generated/Design.ts';
   import { APP_NAME } from '#lib/app.ts';
@@ -24,8 +25,11 @@
   import { Autosave } from './autosave.svelte.ts';
   import Canvas from './Canvas.svelte';
   import { ItemClipboard } from './clipboard.ts';
-  import type { Shell } from './commands.ts';
+  import { selectedPhoto, type Shell } from './commands.ts';
   import ConflictDialog from './ConflictDialog.svelte';
+  import { PhotoCutouts } from './cutout.svelte.ts';
+  import CutoutRings from './CutoutRings.svelte';
+  import { takeEdited } from './editPhoto.ts';
   import ExportDialog from './ExportDialog.svelte';
   import FloatingBar from './FloatingBar.svelte';
   import ItemMenu from './ItemMenu.svelte';
@@ -113,7 +117,16 @@
     report
   });
   const shown = $derived(photos.shown);
+  const cutouts = new PhotoCutouts(store, { untilFree: () => photos.untilFree(), report });
+  // svelte-ignore state_referenced_locally
+  const edited = takeEdited(design.id);
+  if (edited) cutouts.apply(edited);
+  $effect(() => {
+    const assetId = selectedPhoto(store)?.content.assetId;
+    if (assetId) untrack(() => void cutouts.learn(assetId));
+  });
   onDestroy(() => {
+    cutouts.close();
     photos.cancelAll();
     for (const { id, action } of toasts.list) if (action && offers.has(action)) toasts.dismiss(id);
   });
@@ -189,7 +202,14 @@
       photos.addFiles(await pickFiles({ multiple: false }), { kind: 'replace', id }),
     photoSize: (assetId) => canvas?.photoSize(assetId) ?? null,
     middle: () => canvas!.middle(),
-    report
+    report,
+    cutouts,
+    // Changes that are not saved are saved on the way out, and the PNG creator reads the saved design.
+    editCutout: (item) => {
+      const query = new URLSearchParams({ design: design.id, item });
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with a query
+      void goto(`${resolve('png')}?${query}`);
+    }
   };
   const keyboard = new Keyboard(store, shell);
 
@@ -286,7 +306,7 @@
   {#if panel === 'properties'}
     <PropertiesPanel {shell} />
   {:else if panel === 'photos'}
-    <PhotosPanel {library} {photos} {autosave} {shell} />
+    <PhotosPanel {library} {photos} {cutouts} {autosave} {shell} />
   {:else if panel === 'collage'}
     <CollagePanel {shell} />
   {:else if panel === 'shapes'}
@@ -328,11 +348,12 @@
         <Canvas
           bind:this={canvas}
           doc={shown.doc}
-          imageOf={photos.imageOf}
+          imageOf={(id) => cutouts.imageOf(id) ?? photos.imageOf(id)}
           onmenu={(at, target) => itemMenu?.show(at, target)}
         />
         <TextEditor {shell} onwheel={(event) => canvas?.wheel(event)} />
         <UploadRings {photos} arriving={shown.arriving} />
+        <CutoutRings {cutouts} />
         <FloatingBar {shell} />
         <AdjustBar {shell} />
       </div>

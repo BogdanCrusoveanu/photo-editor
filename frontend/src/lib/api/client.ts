@@ -129,21 +129,24 @@ export const patch = <T>(path: string, body?: unknown, options?: Options) =>
 export const del = <T>(path: string, options?: Options) =>
   request<T>('DELETE', path, undefined, options);
 
+type ImageOptions = Options & { signal?: AbortSignal };
+
 /** A `POST` of a file that is answered with one. Throws the reason of `signal` once that is aborted. */
-export function postImage(
-  path: string,
-  body: Blob,
-  options: Options & { signal?: AbortSignal } = {}
-): Promise<Blob> {
+export const postImage = (path: string, body: Blob, options?: ImageOptions) =>
+  fetchImage(
+    path,
+    { method: 'POST', headers: body.type ? { 'content-type': body.type } : {}, body },
+    options
+  );
+
+/** A file. Throws the reason of `signal` once that is aborted. */
+export const getImage = (path: string, options?: ImageOptions) => fetchImage(path, {}, options);
+
+function fetchImage(path: string, init: RequestInit, options: ImageOptions = {}): Promise<Blob> {
   const { signal } = options;
   return withSignIn(async () => {
     try {
-      const response = await fetch(path, {
-        method: 'POST',
-        headers: body.type ? { 'content-type': body.type } : {},
-        body,
-        signal
-      });
+      const response = await fetch(path, { ...init, signal });
       if (!response.ok) throw parseError(response.status, await response.text());
       return await response.blob();
     } catch (error) {

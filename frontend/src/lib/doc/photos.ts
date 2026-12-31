@@ -143,6 +143,13 @@ export function replacePhoto(doc: DesignDoc, id: string, assetId: string): Desig
 }
 
 /**
+ * Shows the same photo from another file, such as without its background, so it stays where it is in
+ * its frame. Changes nothing if the frame shows another photo than `from` by now.
+ */
+export const swapPhoto = (doc: DesignDoc, id: string, from: string, to: string): DesignDoc =>
+  place(doc, id, (_, content) => (content.assetId === from ? { assetId: to } : {}));
+
+/**
  * Gives a frame or a shape item another shape. A photo keeps its zoom and pan. A shape with one side
  * length makes the item as wide as it is high, so one that is locked in place may not be able to
  * have it.

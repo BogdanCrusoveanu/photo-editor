@@ -84,10 +84,11 @@ export class CutoutSession {
   /** The last click of the wand, the step it made, and the version of the history right after it. */
   #selected: { click: object; step: MaskStep | null; version: number } | null = null;
 
-  constructor(source: Pixels, name: string) {
+  /** `mask` is what was kept of the image before, if it was cut out already. Undo stops there. */
+  constructor(source: Pixels, name: string, mask?: Uint8Array) {
     this.source = source;
     this.name = name;
-    this.mask = new Uint8Array(source.width * source.height).fill(255);
+    this.mask = mask ?? new Uint8Array(source.width * source.height).fill(255);
     this.#start = {
       crop: { x: 0, y: 0, w: source.width, h: source.height },
       shape: null,
@@ -98,6 +99,8 @@ export class CutoutSession {
       edges: { soft: 0, shift: 0 }
     };
     this.#values = this.#start;
+    for (const keep of this.mask) if (keep < 255) this.#removed++;
+    if (this.#removed > 0) this.#removedBox = this.#start.crop;
   }
 
   get values() {

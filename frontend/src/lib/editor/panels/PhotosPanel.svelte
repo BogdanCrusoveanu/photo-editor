@@ -22,11 +22,18 @@
   import { PHOTO_DRAG, type PhotoAdder } from '../addPhotos.svelte.ts';
   import type { Autosave } from '../autosave.svelte.ts';
   import { commands, type Shell } from '../commands.ts';
+  import type { PhotoCutouts } from '../cutout.svelte.ts';
   import { getEditor } from '../store.svelte.ts';
 
-  type Props = { library: PhotoLibrary; photos: PhotoAdder; autosave: Autosave; shell: Shell };
+  type Props = {
+    library: PhotoLibrary;
+    photos: PhotoAdder;
+    cutouts: PhotoCutouts;
+    autosave: Autosave;
+    shell: Shell;
+  };
 
-  let { library, photos, autosave, shell }: Props = $props();
+  let { library, photos, cutouts, autosave, shell }: Props = $props();
 
   const store = getEditor();
 
@@ -98,6 +105,7 @@
     // A design with a photo that no longer exists cannot be saved. Undo must not bring it back, and it
     // can be in the design again since the save.
     photos.forget(id);
+    cutouts.forget(id);
     store.rewrite((doc) => withoutPhoto(doc, id));
     toasts.show('Photo deleted');
     await tick();

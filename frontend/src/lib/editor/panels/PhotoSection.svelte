@@ -4,7 +4,13 @@
   import { canEdit } from '#lib/doc/ops.ts';
   import type { PhotoItem } from '#lib/doc/types.ts';
   import Button from '#lib/ui/Button.svelte';
-  import { commands, type Command, type CommandId } from '../commands.ts';
+  import {
+    commands,
+    cutoutCommands,
+    isCutoutBusy,
+    type Command,
+    type CommandId
+  } from '../commands.ts';
   import { getEditor } from '../store.svelte.ts';
   import type { SectionProps } from './sections.ts';
   import ShapeSettings from './ShapeSettings.svelte';
@@ -19,12 +25,12 @@
   const editable = $derived(canEdit(frame));
 </script>
 
-{#snippet button(id: CommandId, pressed?: boolean)}
+{#snippet button(id: CommandId, pressed?: boolean, busy = false)}
   {const command: Command = $derived(commands[id])}
   <Button
     class="!px-2 text-xs aria-pressed:!border-accent aria-pressed:text-accent"
     aria-pressed={pressed}
-    disabled={!command.isEnabled(store)}
+    disabled={busy || !command.isEnabled(store)}
     onclick={() => command.run(store, shell)}
   >
     {command.label}
@@ -48,4 +54,15 @@
       <Button disabled={!editable} onclick={() => shell.replacePhoto(frame.id)}>Add a photo</Button>
     {/if}
   </div>
+
+  {#if frame.content}
+    <div role="group" aria-label="Background">
+      <h3 class="ui-label mb-1">Background</h3>
+      <div class="flex flex-wrap gap-1">
+        {#each cutoutCommands(store, shell) as id (id)}
+          {@render button(id, undefined, isCutoutBusy(store, shell))}
+        {/each}
+      </div>
+    </div>
+  {/if}
 </div>

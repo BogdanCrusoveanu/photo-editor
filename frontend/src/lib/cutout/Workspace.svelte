@@ -47,11 +47,16 @@
     session: CutoutSession;
     opened: Opened;
     /** Another image, pasted or picked. */
-    onfiles: (files: File[]) => void;
-    onopen: () => void;
+    onfiles?: (files: File[]) => void;
+    onopen?: () => void;
+    /**
+     * Set for a photo of a design. It has to keep its size and proportions there, so only the tools
+     * that take parts away are offered.
+     */
+    forDesign?: { applying: boolean; onapply: () => void; oncancel: () => void };
   };
 
-  let { session, opened, onfiles, onopen }: Props = $props();
+  let { session, opened, onfiles, onopen, forDesign }: Props = $props();
 
   type Tool = 'brush' | 'wand' | 'crop' | 'shape' | 'size';
   const TOOLS = [
@@ -61,6 +66,7 @@
     { id: 'shape', label: 'Shape', icon: Shapes },
     { id: 'size', label: 'Size', icon: Scaling }
   ] as const;
+  const tools = $derived(TOOLS.filter(({ id }) => !forDesign || id === 'brush' || id === 'wand'));
   const BACKGROUNDS = [
     { kind: 'checkerboard', label: 'Checkerboard' },
     { kind: 'white', label: 'White' },
@@ -352,7 +358,7 @@
     else if (mod && event.code === 'Digit0') preview?.zoomTo(1);
     else if (mod) return;
     else if (event.shiftKey && event.code === 'Digit1') preview?.fit();
-    else if (key === 'c') choose('crop');
+    else if (key === 'c' && !forDesign) choose('crop');
     else if (key === 'b') useBrush('erase');
     else if (key === 'r') useBrush('restore');
     else if (key === 'w') choose('wand');
@@ -411,19 +417,25 @@
     <Button variant="ghost" onclick={() => preview?.fit()}>Fit</Button>
   </div>
   <div class="ml-auto flex flex-wrap gap-2">
-    <Button onclick={onopen}>Open another</Button>
-    <PasteButton {onfiles} />
+    {#if onopen}<Button onclick={onopen}>Open another</Button>{/if}
+    {#if onfiles}<PasteButton {onfiles} />{/if}
     <Button loading={working === 'copy'} disabled={working !== null} onclick={() => take('copy')}>
       Copy
     </Button>
     <Button
-      variant={session.isCut ? 'primary' : 'secondary'}
+      variant={session.isCut && !forDesign ? 'primary' : 'secondary'}
       loading={working === 'download'}
       disabled={working !== null}
       onclick={() => take('download')}
     >
       Download PNG
     </Button>
+    {#if forDesign}
+      <Button onclick={forDesign.oncancel}>Cancel</Button>
+      <Button variant="primary" loading={forDesign.applying} onclick={forDesign.onapply}>
+        Apply
+      </Button>
+    {/if}
   </div>
 </div>
 
@@ -434,7 +446,7 @@
   >
     <CutoutToolbar {session} bind:compare />
     <div class="grid grid-cols-2 gap-1">
-      {#each TOOLS as { id, label, icon: Icon } (id)}
+      {#each tools as { id, label, icon: Icon } (id)}
         <Button
           class="aria-pressed:!border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)]"
           aria-pressed={tool === id}
@@ -445,14 +457,16 @@
         </Button>
       {/each}
     </div>
-    <label class="flex min-h-(--control-h) cursor-pointer items-center gap-2">
-      <input
-        type="checkbox"
-        checked={session.values.trim}
-        onchange={(e) => session.change({ trim: e.currentTarget.checked })}
-      />
-      Trim empty edges
-    </label>
+    {#if !forDesign}
+      <label class="flex min-h-(--control-h) cursor-pointer items-center gap-2">
+        <input
+          type="checkbox"
+          checked={session.values.trim}
+          onchange={(e) => session.change({ trim: e.currentTarget.checked })}
+        />
+        Trim empty edges
+      </label>
+    {/if}
 
     {#if tool === 'brush'}
       <BrushTool bind:brush bind:showRemoved mode={otherMode(alt)} />
