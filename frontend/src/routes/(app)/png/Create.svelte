@@ -3,6 +3,8 @@
   import { beforeNavigate, goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { ApiError } from '#lib/api/client.ts';
+  import { cutoutAvailable } from '#lib/cutout/autoMask.ts';
+  import { autoSuggest } from '#lib/cutout/autoSuggest.svelte.ts';
   import { openImage, type Opened } from '#lib/cutout/files.ts';
   import { Saving } from '#lib/cutout/saving.svelte.ts';
   import { CutoutSession } from '#lib/cutout/session.svelte.ts';
@@ -30,6 +32,10 @@
   /** Why the PNG that was asked for did not open. */
   let problem = $state('');
   let workspace = $state<ReturnType<typeof Workspace>>();
+
+  /** Whether the server can find a subject. If not, only the browser looks for one. */
+  let available = $state(true);
+  void cutoutAvailable().then((answer) => (available = answer));
 
   function show(session: CutoutSession, opened: Opened, savedAs?: string) {
     const report = (message: string, isSaved: boolean) =>
@@ -160,6 +166,21 @@
         {#if loading}
           <p class="flex items-center gap-2" role="status"><Spinner size={16} /> Opening…</p>
         {/if}
+      </div>
+      <div class="mt-3 flex flex-col items-center text-center text-sm text-muted">
+        <p>
+          {#if !available}
+            The subject is looked for in your browser. Nothing is sent.
+          {:else if autoSuggest.on}
+            A small copy is sent to this server to find the subject. It is not stored.
+          {:else}
+            Nothing is sent to find the subject until you ask for suggestions.
+          {/if}
+        </p>
+        <label class="flex min-h-(--control-h) cursor-pointer items-center gap-2">
+          <input type="checkbox" role="switch" bind:checked={autoSuggest.on} />
+          Suggest automatically
+        </label>
       </div>
     </div>
   {/if}

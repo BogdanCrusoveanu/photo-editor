@@ -20,21 +20,52 @@ export async function cutoutAvailable(): Promise<boolean> {
   }
 }
 
+/** A request that is on its way, and how many wait for it. */
+type Pending = { mask: Promise<Uint8Array>; stop: AbortController; waiting: number };
+const pending = new WeakMap<Pixels, Pending>();
+
+async function ask(image: Pixels, signal: AbortSignal): Promise<Uint8Array> {
+  const copy = await jpegCopy(image);
+  signal.throwIfAborted();
+  const answer = await postImage('/api/cutout/mask', copy, { signal });
+  const mask = await scaled(answer, image);
+  signal.throwIfAborted();
+  masks.set(image, mask);
+  return mask;
+}
+
 /**
- * One byte per pixel of the image, 255 = keep. Asked from the server once for each image, so do not
- * change what is returned. Throws an `ApiError`, or the reason of `signal` once that is aborted.
+ * One byte per pixel of the image, 255 = keep. Asked from the server once for each image, also if two
+ * ask at the same time, so do not change what is returned. Throws an `ApiError`, or the reason of
+ * `signal` once that is aborted.
  */
 export async function getMask(image: Pixels, signal: AbortSignal): Promise<Uint8Array> {
-  let mask = masks.get(image);
-  if (!mask) {
-    const copy = await jpegCopy(image);
-    signal.throwIfAborted();
-    const answer = await postImage('/api/cutout/mask', copy, { signal });
-    mask = await scaled(answer, image);
-    signal.throwIfAborted();
-    masks.set(image, mask);
+  const known = masks.get(image);
+  if (known) return known;
+  signal.throwIfAborted();
+  let request = pending.get(image);
+  if (!request) {
+    const stop = new AbortController();
+    request = { mask: ask(image, stop.signal), stop, waiting: 0 };
+    pending.set(image, request);
   }
-  return mask;
+  const mine = request;
+  const over = new AbortController();
+  mine.waiting++;
+  try {
+    return await new Promise<Uint8Array>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { signal: over.signal });
+      mine.mask.then(resolve, reject);
+    });
+  } finally {
+    over.abort();
+    mine.waiting--;
+    if (mine.waiting === 0) {
+      if (pending.get(image) === mine) pending.delete(image);
+      // Nobody waits any more. Does nothing if the answer is there.
+      mine.stop.abort();
+    }
+  }
 }
 
 function context(canvas: HTMLCanvasElement, width: number, height: number) {

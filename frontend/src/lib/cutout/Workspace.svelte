@@ -8,9 +8,10 @@
   import Redo from '@lucide/svelte/icons/redo-2';
   import Scaling from '@lucide/svelte/icons/scaling';
   import Shapes from '@lucide/svelte/icons/shapes';
+  import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Undo from '@lucide/svelte/icons/undo-2';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { ExportError } from '#lib/editor/export/errors.ts';
   import { fileName } from '#lib/editor/export/fileName.ts';
   import { copyPng, download } from '#lib/editor/export/save.ts';
@@ -36,6 +37,7 @@
   import CropPanel from './CropPanel.svelte';
   import CutoutToolbar from './CutoutToolbar.svelte';
   import { toPng, type Opened } from './files.ts';
+  import { autoSuggest } from './autoSuggest.svelte.ts';
   import { MagicWand } from './magicWand.svelte.ts';
   import { MAX_PHOTO_BYTES } from '#lib/intake/files.ts';
   import Preview, { type Overlay, type Painter, type Picker } from './Preview.svelte';
@@ -43,6 +45,8 @@
   import type { Saving } from './saving.svelte.ts';
   import ShapePanel from './ShapePanel.svelte';
   import SizePanel from './SizePanel.svelte';
+  import Suggestions from './Suggestions.svelte';
+  import { Suggesting } from './suggesting.svelte.ts';
   import WandTool from './WandTool.svelte';
 
   type Props = {
@@ -91,6 +95,46 @@
   });
   const wand = new MagicWand(untrack(() => session));
   onDestroy(() => wand.destroy());
+
+  const suggesting = new Suggesting(untrack(() => session));
+  onDestroy(() => suggesting.close());
+  /** Whether the background is being removed. */
+  let removing = $state(false);
+  // In a design, the shape and the size of a photo belong to the design.
+  if (untrack(() => autoSuggest.on && !forDesign)) void suggesting.start();
+
+  /** Changes when a tool is used. */
+  const used = $derived([tool, session.lastStep, session.isChanging, removing] as const);
+  let usedBefore = untrack(() => used);
+  $effect(() => {
+    // A removal that ends without a result has used nothing.
+    const isSame = used.every((part, i) => part === usedBefore[i] || (i === 3 && !part));
+    usedBefore = used;
+    if (!isSame) untrack(() => suggesting.close());
+  });
+
+  function openSuggestions(event: MouseEvent) {
+    // A button that was clicked would get the Enter that uses the suggestion.
+    if (event.detail > 0) (event.currentTarget as HTMLElement).blur();
+    open(null);
+    // First what closes the suggestions because of the tool.
+    void tick().then(() => suggesting.find());
+  }
+
+  function useSuggestion() {
+    const kind = suggesting.shown?.use.kind;
+    if (!kind) return;
+    if (!suggesting.use()) {
+      toasts.show(
+        kind === 'shape' ? 'It has this shape already' : 'The background is clear already'
+      );
+      return;
+    }
+    toasts.show(kind === 'shape' ? 'Shape applied' : 'Background removed', {
+      label: 'Undo',
+      run: () => session.undo()
+    });
+  }
   let showRemoved = $state(false);
   /** Whether Alt is held, which switches what the brush and the wand do. */
   let alt = $state(false);
@@ -132,7 +176,8 @@
    */
   function shownInput(input: ComposeInput): ComposeInput {
     const plain = { shape: null, placement: null, size: null, trim: false };
-    if (tool === 'crop') return { ...input, ...plain, crop: full };
+    // A suggestion is for the whole image.
+    if (tool === 'crop' || suggesting.shown) return { ...input, ...plain, crop: full };
     if (placing || masking) return { ...input, ...plain };
     return input;
   }
@@ -147,7 +192,7 @@
   /** The preview, and the size the picture really has. `null`: there is nothing in it. */
   let shown = $state.raw<{ picture: Pixels; full: Size } | null | undefined>(undefined);
   /** The settings that `shown` was made with. */
-  let drawnKey = '';
+  let drawnKey = $state('');
 
   /** The crop as the brush and the wand work on it. Only where the mask changed, if nothing else did. */
   function drawMasked(key: string) {
@@ -353,6 +398,10 @@
     return (place ?? key).toLowerCase();
   }
 
+  /** Whether Enter presses what has the focus. On a small preview it uses that suggestion. */
+  const presses = (target: HTMLElement) =>
+    !!target.closest('button, a') && !target.closest('[data-suggestion]');
+
   const isSave = (event: KeyboardEvent) =>
     (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && letterOf(event) === 's';
 
@@ -394,6 +443,8 @@
     else if (tool === 'brush' && event.code === 'BracketLeft') resize(-1);
     else if (tool === 'brush' && event.code === 'BracketRight') resize(1);
     else if (key === 'x') holding = true;
+    else if (key === 'escape' && suggesting.open) suggesting.close();
+    else if (key === 'enter' && suggesting.shown && !presses(target)) useSuggestion();
     else if (key === 'escape') {
       if (!preview?.cancelDrag()) open(null);
     } else if (key === 'enter' && tool && !target.closest('button, a')) open(null);
@@ -485,7 +536,28 @@
     class="flex max-h-1/2 shrink-0 flex-col gap-3 overflow-y-auto border-border bg-panel p-3 max-md:border-t md:max-h-none md:w-72 md:border-r"
     aria-label="Tools"
   >
-    <CutoutToolbar {session} bind:compare />
+    <CutoutToolbar {session} bind:compare bind:removing />
+    {#if !forDesign}
+      <div class="flex flex-col border-b border-border pb-3">
+        <Button disabled={shown === null} onclick={openSuggestions}>
+          <Lightbulb size={16} aria-hidden="true" />
+          Suggestions
+        </Button>
+        <label class="flex min-h-(--control-h) cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={autoSuggest.on}
+            onchange={(e) => {
+              autoSuggest.on = e.currentTarget.checked;
+              // Nothing more is sent from here on.
+              if (!autoSuggest.on && suggesting.searching) suggesting.close();
+            }}
+          />
+          Suggest automatically
+        </label>
+      </div>
+    {/if}
     <div class="grid grid-cols-2 gap-1">
       {#each tools as { id, label, icon: Icon } (id)}
         <Button
@@ -547,34 +619,38 @@
     </div>
   </aside>
 
-  <div class="relative min-h-64 min-w-0 flex-1">
-    {#if shown}
-      <Preview
-        bind:this={preview}
-        bind:zoom
-        picture={shown.picture}
-        full={shown.full}
-        {before}
-        whole={holding}
-        background={session.background}
-        {overlay}
-        {painter}
-        onpick={pick}
-        busy={wand.busy}
-      />
-      <p
-        class="pointer-events-none absolute bottom-2 left-2 rounded-control bg-panel px-2 py-1 text-xs text-muted tabular-nums"
-        role="status"
-      >
-        {shown.full.width} × {shown.full.height} px
-        {#if opened.scaled}
-          · Scaled down to {session.source.width} × {session.source.height} on opening
-        {/if}
-      </p>
-    {:else if shown === null}
-      <p class="grid size-full place-items-center p-8 text-center" role="status">
-        There is nothing left to show: every pixel is transparent. Undo, or open another image.
-      </p>
-    {/if}
+  <div class="flex min-h-64 min-w-0 flex-1 flex-col">
+    <Suggestions {suggesting} source={session.source} onuse={useSuggestion} />
+    <div class="relative min-h-0 flex-1">
+      {#if shown}
+        <Preview
+          bind:this={preview}
+          bind:zoom
+          picture={shown.picture}
+          full={shown.full}
+          {before}
+          whole={holding}
+          background={session.background}
+          {overlay}
+          outline={drawnKey === settingsKey ? suggesting.shown?.outline : null}
+          {painter}
+          onpick={pick}
+          busy={wand.busy}
+        />
+        <p
+          class="pointer-events-none absolute bottom-2 left-2 rounded-control bg-panel px-2 py-1 text-xs text-muted tabular-nums"
+          role="status"
+        >
+          {shown.full.width} × {shown.full.height} px
+          {#if opened.scaled}
+            · Scaled down to {session.source.width} × {session.source.height} on opening
+          {/if}
+        </p>
+      {:else if shown === null}
+        <p class="grid size-full place-items-center p-8 text-center" role="status">
+          There is nothing left to show: every pixel is transparent. Undo, or open another image.
+        </p>
+      {/if}
+    </div>
   </div>
 </div>

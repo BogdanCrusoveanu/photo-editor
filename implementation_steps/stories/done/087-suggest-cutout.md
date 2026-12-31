@@ -41,8 +41,16 @@ another suggestion, or ignores it.
 
 ## Done when
 
-- [ ] Tests with drawn masks: circle, ellipse, rectangle, rounded rectangle, star, two areas, specks, empty, full, undecided
-- [ ] A drawn blob that is no clean shape gives an outline only
-- [ ] By hand: portrait, coin, logo on white, two people, landscape without a subject; write the results into Notes
-- [ ] With the switch off no request is sent; without the AI model a logo on white still gets a suggestion
-- [ ] Ignoring leaves image and undo history untouched
+- [x] Tests with drawn masks: circle, ellipse, rectangle, rounded rectangle, star, two areas, specks, empty, full, undecided
+- [x] A drawn blob that is no clean shape gives an outline only
+- [x] By hand: portrait, coin, logo on white, two people, landscape without a subject; write the results into Notes
+- [x] With the switch off no request is sent; without the AI model a logo on white still gets a suggestion
+- [x] Ignoring leaves image and undo history untouched
+
+## Notes
+
+- By hand, with the real model: portraits: "Subject"; a whole coin on wood (put together from two pictures): also "Circle"; a logo on white: "Everything", each large letter; two people who touch: one "Subject"; a street: "Everything" and two parts; two landscapes: nothing found. 1.4 to 2.3 s each. A 4096 × 3072 photo took 2.2 s and held the page up for at most 0.2 s.
+- "Subject" and "Everything" keep areas under 1% and beyond the five largest, which are only not offered alone. Otherwise a logo would lose the dots of its i and its small print.
+- Overlap falls below 0.96 for most shapes once the edge is rough by about 1% of their size. A second suggestion that looks like one already there is left out.
+- `getMask` now sends one request when two ask at the same time, so "Remove background" during the search does not start over. In a design ("Edit cutout") nothing is suggested, and a cutout that opens with its original gets suggestions only on request.
+- Without the AI model, the paste area says that nothing is sent. Also new: `scanner.ts`, `suggesting.svelte.ts`, `autoSuggest.svelte.ts`, `suggest.spec.ts`. Also changed: autoMask, CutoutToolbar, Workspace, Preview, `Create.svelte`.

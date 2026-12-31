@@ -16,9 +16,11 @@
     session: CutoutSession;
     /** Whether the picture as it was is shown next to the result. */
     compare: boolean;
+    /** Whether the background is being removed. */
+    removing?: boolean;
   };
 
-  let { session, compare = $bindable() }: Props = $props();
+  let { session, compare = $bindable(), removing = $bindable(false) }: Props = $props();
 
   let available = $state(true);
   /** The request that is on its way. */
@@ -32,6 +34,7 @@
   async function remove() {
     const mine = new AbortController();
     request = mine;
+    removing = true;
     problem = null;
     try {
       const mask = await getMask(session.source, mine.signal);
@@ -52,11 +55,13 @@
       }
     }
     request = null;
+    removing = false;
   }
 
   function cancel() {
     request?.abort();
     request = null;
+    removing = false;
   }
 
   const edges = $derived(session.values.edges);

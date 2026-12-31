@@ -46,6 +46,8 @@
     full: Size;
     background: Background;
     overlay: Overlay | null;
+    /** What is suggested to cut out, as an SVG path in pixels of the picture. The rest is dimmed. */
+    outline?: string | null;
     /** One finger or the main button paints, instead of moving the picture. */
     painter?: Painter | null;
     /** A click, or a tap with one finger. Dragging still moves the picture. */
@@ -63,6 +65,7 @@
     full,
     background,
     overlay,
+    outline = null,
     painter = null,
     onpick = null,
     busy = false,
@@ -392,6 +395,18 @@
         style:image-rendering={view.zoom >= 3 ? 'pixelated' : null}
       ></canvas>
     {/if}
+    {#if outline}
+      <svg
+        class="outline pointer-events-none absolute inset-0 size-full"
+        viewBox="0 0 {full.width} {full.height}"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path class="rest" d="M0 0H{full.width}V{full.height}H0Z{outline}" />
+        <path class="line" d={outline} />
+        <path class="line dashes" d={outline} />
+      </svg>
+    {/if}
   </div>
 
   {#if before && !whole}
@@ -470,6 +485,24 @@
 </div>
 
 <style>
+  .outline .rest {
+    fill: rgb(0 0 0 / 0.45);
+    fill-rule: evenodd;
+  }
+
+  /* White dashes on black, to be seen on any picture. */
+  .outline .line {
+    fill: none;
+    stroke: #000;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .outline .dashes {
+    stroke: #fff;
+    stroke-dasharray: 6 5;
+  }
+
   /* A thin line that is wide enough to be grabbed. */
   .divider {
     width: 24px;
