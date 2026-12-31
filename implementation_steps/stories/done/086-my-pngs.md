@@ -30,8 +30,16 @@ Users save a finished PNG under a name, find it later in "My PNGs", and download
 
 ## Done when
 
-- [ ] Paste, name it "Logo roșu", save, reload, search "logo rosu", find it, download it: the file is `Logo roșu.png`
-- [ ] The same PNG can be added to two designs from the editor panel
-- [ ] Renaming shows everywhere without a reload and changes no design
-- [ ] Fast typing never shows results of an older search (test with delayed answers)
-- [ ] Works at 360 px width and with the keyboard alone
+- [x] Paste, name it "Logo roșu", save, reload, search "logo rosu", find it, download it: the file is `Logo roșu.png`
+- [x] The same PNG can be added to two designs from the editor panel
+- [x] Renaming shows everywhere without a reload and changes no design
+- [x] Fast typing never shows results of an older search (test with delayed answers)
+- [x] Works at 360 px width and with the keyboard alone
+
+## Notes
+
+- Also touched: `lib/cutout/` (`saving.svelte.ts`), `EditorShell`, `addPhotos`, `NewDesignForm`, and the server's "in use" message, which said "This photo".
+- A PNG from My PNGs always goes on top, or into the empty frame it is dropped on. It fills neither an empty design nor collage cells, which would cut it off.
+- A PNG over 25 MB is scaled down to fit, as in 085. Over 50 megapixels the server refuses it, and the message says to choose a smaller size.
+- **Edit** opens a cutout made in the editor with its original, so parts can be brought back. What is saved from the PNG creator has no `sourceAssetId`, because its crop and size can differ from the photo's.
+- Lists in other tabs hear of saves, renames and deletions through a `BroadcastChannel` (`lib/library/changes.ts`).

@@ -1,18 +1,20 @@
 <script lang="ts">
-  // The uploaded photos. A click adds one to the design, and so does dragging it there.
+  // The uploaded photos and My PNGs. A click adds one to the design, and so does dragging it there.
 
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import ImagePlus from '@lucide/svelte/icons/image-plus';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import SquareDashed from '@lucide/svelte/icons/square-dashed';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { onMount, tick } from 'svelte';
-  import type { Attachment } from 'svelte/attachments';
-  import { ApiError } from '#lib/api/client.ts';
   import type { Asset } from '#lib/api/generated/Asset.ts';
-  import { failure } from '#lib/dashboard/designs.svelte.ts';
   import { withoutPhoto } from '#lib/doc/photos.ts';
   import PasteButton from '#lib/intake/PasteButton.svelte';
-  import { thumbnailUrl, type PhotoLibrary } from '#lib/library/photos.svelte.ts';
+  import { loadNear } from '#lib/library/near.ts';
+  import NothingFound from '#lib/library/NothingFound.svelte';
+  import { notDeleted, thumbnailUrl, type PhotoLibrary } from '#lib/library/photos.svelte.ts';
+  import RenameField from '#lib/library/RenameField.svelte';
+  import SearchField from '#lib/library/SearchField.svelte';
   import Button from '#lib/ui/Button.svelte';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -40,24 +42,33 @@
   let doomed = $state.raw<Asset | null>(null);
   let confirming = $state(false);
   let root = $state<HTMLElement>();
+  let field = $state<ReturnType<typeof SearchField>>();
+  /** The one that is being renamed. */
+  let renaming = $state<string | null>(null);
+  let nameField = $state<ReturnType<typeof RenameField>>();
+
+  const KINDS = [
+    { kind: null, label: 'All' },
+    { kind: 'upload', label: 'Photos' },
+    { kind: 'cutout', label: 'My PNGs' }
+  ] as const;
+  const NO_PHOTOS = {
+    title: 'You have no photos yet.',
+    text: 'Add some, or paste or drop them on the design.'
+  };
+  const EMPTY = {
+    all: NO_PHOTOS,
+    upload: NO_PHOTOS,
+    cutout: {
+      title: 'You have no PNGs yet.',
+      text: 'Those that you save in the PNG creator show up here.'
+    }
+  };
+  const word = (photo: Asset | null) => (photo?.kind === 'cutout' ? 'PNG' : 'photo');
 
   onMount(() => {
     if (!library.loaded) library.load();
   });
-
-  /** Loads the next page when the end of the list comes into view. */
-  const loadNear: Attachment = (node) => {
-    // Runs again after each page, so that a list that is still not full loads the next one.
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-    library.items;
-    // A page that failed waits for the button.
-    if (library.loading || library.error) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) library.load();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  };
 
   function add(photo: Asset) {
     if (!library.isGoing(photo.id)) photos.addAsset(photo);
@@ -76,12 +87,31 @@
     if (!event.repeat) add(photo);
   }
 
+  async function closeRename(id: string, refocus: boolean) {
+    // The field of another one can be open by now.
+    if (renaming === id) renaming = null;
+    if (!refocus) return;
+    await tick();
+    root?.querySelector<HTMLElement>(`[data-photo="${id}"]`)?.focus();
+  }
+
+  // The menu gives the focus back to its button, which would take it from the name field.
+  function focusName(event: Event, id: string) {
+    if (renaming !== id) return;
+    event.preventDefault();
+    // The field can still be on its way.
+    void tick().then(() => nameField?.focus());
+  }
+
   async function remove() {
     if (!doomed) return;
-    const { id } = doomed;
+    const photo = doomed;
+    const { id } = photo;
     // It can be one of them, uploaded but not in the design yet.
     if (photos.busy) {
-      toasts.show('The photo was not deleted, because others are still being added. Try again.');
+      toasts.show(
+        `The ${word(photo)} was not deleted, because photos are still being added. Try again.`
+      );
       return;
     }
     // The server keeps a photo that a design uses, so it has to know this one as it is now.
@@ -89,7 +119,7 @@
       // With a conflict, the question about that is on screen now.
       if (!autosave.asking) {
         toasts.show(
-          'The photo was not deleted, because this design could not be saved. Try again.'
+          `The ${word(photo)} was not deleted, because this design could not be saved. Try again.`
         );
       }
       return;
@@ -98,8 +128,7 @@
     try {
       await library.remove(id);
     } catch (error) {
-      const used = error instanceof ApiError && error.code === 'ASSET_IN_USE';
-      toasts.show(failure(error) + (used ? ' You can delete it when no design uses it.' : ''));
+      toasts.show(notDeleted(photo, error));
       return;
     }
     // A design with a photo that no longer exists cannot be saved. Undo must not bring it back, and it
@@ -107,7 +136,7 @@
     photos.forget(id);
     cutouts.forget(id);
     store.rewrite((doc) => withoutPhoto(doc, id));
-    toasts.show('Photo deleted');
+    toasts.show(photo.kind === 'cutout' ? 'PNG deleted' : 'Photo deleted');
     await tick();
     // The photo that had the focus is gone: go to the one that took its place.
     const next = library.items[index] ?? library.items[index - 1];
@@ -126,8 +155,28 @@
     </Button>
   </div>
 
+  <SearchField bind:this={field} {library} label="Search by name" />
+  <div class="flex flex-wrap gap-1" role="group" aria-label="Show">
+    {#each KINDS as { kind, label } (label)}
+      <Button
+        class="!px-2 text-xs aria-pressed:!border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--accent)]"
+        aria-pressed={library.kind === kind}
+        onclick={() => library.showKind(kind)}
+      >
+        {label}
+      </Button>
+    {/each}
+  </div>
+
   {#if library.items.length > 0}
-    <ul class="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2" aria-label="Your photos">
+    <ul
+      class={[
+        'grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2',
+        library.stale && 'opacity-50'
+      ]}
+      aria-label={library.shown.kind === 'cutout' ? 'My PNGs' : 'Your photos'}
+      aria-busy={library.stale}
+    >
       {#each library.items as photo (photo.id)}
         {const isGoing = $derived(library.isGoing(photo.id))}
         <li class={['group relative', isGoing && 'opacity-50']}>
@@ -149,7 +198,7 @@
             ondragend={() => (photos.dragged = null)}
           >
             <img
-              class="size-full object-cover"
+              class={['size-full', photo.kind === 'cutout' ? 'object-contain' : 'object-cover']}
               src={thumbnailUrl(photo.id)}
               alt=""
               loading="lazy"
@@ -161,9 +210,16 @@
           >
             <Menu
               label="Actions for {photo.name}"
+              oncloseautofocus={(event) => focusName(event, photo.id)}
               items={[
                 {
-                  label: 'Delete photo',
+                  label: 'Rename',
+                  icon: Pencil,
+                  disabled: isGoing,
+                  onselect: () => (renaming = photo.id)
+                },
+                {
+                  label: `Delete ${word(photo)}`,
                   icon: Trash,
                   danger: true,
                   disabled: isGoing,
@@ -177,23 +233,35 @@
               {#snippet icon()}<Ellipsis size={16} />{/snippet}
             </Menu>
           </div>
+          {#if renaming === photo.id}
+            <RenameField
+              bind:this={nameField}
+              name={photo.name}
+              label="Name"
+              onrename={(name) => library.rename(photo.id, name)}
+              onclose={(refocus) => closeRename(photo.id, refocus)}
+            />
+          {:else}
+            <p class="truncate text-xs text-muted" title={photo.name}>{photo.name}</p>
+          {/if}
         </li>
       {/each}
     </ul>
   {:else if library.loaded && library.cursor === null}
-    <EmptyState
-      title="You have no photos yet."
-      text="Add some, or paste or drop them on the design."
-    />
+    {#if library.shown.q}
+      <NothingFound {library} oncleared={() => field?.focus()} />
+    {:else}
+      <EmptyState {...EMPTY[library.shown.kind ?? 'all']} />
+    {/if}
   {/if}
 
   {#if !library.loaded || library.cursor !== null}
-    <div class="flex flex-col items-center gap-2" {@attach library.loaded && loadNear}>
+    <div class="flex flex-col items-center gap-2" {@attach library.loaded && loadNear(library)}>
       {#if library.error}
         <p class="text-danger" role="alert">{library.error}</p>
         <Button onclick={() => library.load()}>Try again</Button>
       {:else}
-        <Spinner label="Loading photos" />
+        <Spinner label={library.kind === 'cutout' ? 'Loading PNGs' : 'Loading photos'} />
       {/if}
     </div>
   {/if}
@@ -201,8 +269,8 @@
 
 <ConfirmDialog
   bind:open={confirming}
-  title="Delete photo?"
+  title="Delete {word(doomed)}?"
   message="“{doomed?.name}” will be deleted for good. This cannot be undone."
-  confirmLabel="Delete photo"
+  confirmLabel="Delete {word(doomed)}"
   onconfirm={remove}
 />

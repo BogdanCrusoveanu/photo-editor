@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The PNG creator: for an image of its own, or for a photo of a design (`?design=…&item=…`).
+  // The PNG creator: for an image of its own, for one of My PNGs (`?from=…`), or for a photo of a
+  // design (`?design=…&item=…`).
 
   import { page } from '$app/state';
   import { APP_NAME } from '#lib/app.ts';
@@ -8,6 +9,7 @@
 
   const designId = $derived(page.url.searchParams.get('design'));
   const itemId = $derived(page.url.searchParams.get('item'));
+  const from = $derived(page.url.searchParams.get('from'));
 </script>
 
 <svelte:head>
@@ -23,5 +25,7 @@
     {/key}
   </main>
 {:else}
-  <Create />
+  {#key from}
+    <Create {from} />
+  {/key}
 {/if}

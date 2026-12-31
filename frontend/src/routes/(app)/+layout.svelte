@@ -13,7 +13,8 @@
 
   const links = [
     { href: resolve('/(app)'), label: 'Designs' },
-    { href: resolve('png'), label: 'PNG creator' }
+    { href: resolve('png'), label: 'PNG creator' },
+    { href: resolve('pngs'), label: 'My PNGs' }
   ];
 
   async function signOut() {
@@ -33,8 +34,10 @@
   ];
 </script>
 
-<header class="flex h-(--header-h) items-center gap-4 border-b border-border bg-panel px-4">
-  <nav class="flex gap-4" aria-label="Main">
+<header
+  class="flex h-(--header-h) items-center gap-3 border-b border-border bg-panel px-4 sm:gap-4"
+>
+  <nav class="flex shrink-0 gap-3 whitespace-nowrap sm:gap-4" aria-label="Main">
     {#each links as link (link.href)}
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
       <a
@@ -46,8 +49,8 @@
       </a>
     {/each}
   </nav>
-  <div class="ml-auto">
-    <Menu label={session.user?.displayName ?? 'Account'} items={account} />
+  <div class="ml-auto min-w-0">
+    <Menu class="max-w-full" label={session.user?.displayName ?? 'Account'} items={account} />
   </div>
 </header>
 

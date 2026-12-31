@@ -700,11 +700,11 @@ async fn a_used_photo_cannot_be_deleted() {
     response.assert_status(StatusCode::CONFLICT);
     assert_eq!(error_code(&response), "ASSET_IN_USE");
     let message = response.json::<Value>()["error"]["message"].clone();
-    assert_eq!(message, "This photo is used in 1 design.");
+    assert_eq!(message, "It is used in 1 design.");
 
     use_in_design(&app, &user, "second", id).await;
     let message = delete(&app, id).await.json::<Value>()["error"]["message"].clone();
-    assert_eq!(message, "This photo is used in 2 designs.");
+    assert_eq!(message, "It is used in 2 designs.");
     download(&app, &asset, "file").await.assert_status_ok();
     download(&app, &asset, "thumb").await.assert_status_ok();
 

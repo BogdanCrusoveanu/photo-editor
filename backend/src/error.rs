@@ -71,7 +71,7 @@ pub enum ApiError {
     EmailTaken,
     #[error("This design was changed somewhere else.")]
     RevisionConflict,
-    #[error("This photo is used in {designs} design{}.", if *designs == 1 { "" } else { "s" })]
+    #[error("It is used in {designs} design{}.", if *designs == 1 { "" } else { "s" })]
     AssetInUse { designs: i64 },
     #[error("The file is too large.")]
     FileTooLarge,

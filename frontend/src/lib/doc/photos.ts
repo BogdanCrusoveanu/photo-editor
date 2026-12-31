@@ -27,6 +27,8 @@ export type Spot = {
   frame: string | null;
   /** The first photo fills the design, behind what has been added since. */
   fills: boolean;
+  /** Only the frame takes it. It fills neither the cells of a collage nor the design. */
+  onTop?: boolean;
 };
 
 /** The largest share of the design that a new photo takes on top of others. */
@@ -70,7 +72,7 @@ export function onDesign({ width, height, shape }: DesignDoc, { x, y }: Point): 
 export function addPhotos(
   doc: DesignDoc,
   photos: readonly NewPhoto[],
-  { at, frame, fills }: Spot
+  { at, frame, fills, onTop = false }: Spot
 ): { doc: DesignDoc; ids: string[] } {
   const [first, ...others] = photos;
   if (!first) return { doc, ids: [] };
@@ -89,7 +91,9 @@ export function addPhotos(
     loose = others;
   }
 
-  const empty = cellItems(next).filter((item) => !item.content && item.visible && canEdit(item));
+  const empty = onTop
+    ? []
+    : cellItems(next).filter((item) => !item.content && item.visible && canEdit(item));
   for (const cell of empty) {
     const [photo, ...rest] = loose;
     if (!photo) break;
@@ -98,7 +102,7 @@ export function addPhotos(
     loose = rest;
   }
 
-  if (ids.length === 0 && fills) {
+  if (ids.length === 0 && fills && !onTop) {
     const item = create(first, wholeDesign(doc));
     next = addItems(doc, [item], 0);
     ids.push(item.id);

@@ -2,7 +2,7 @@
   // The frame of the editor around the canvas. One for each open design.
 
   import X from '@lucide/svelte/icons/x';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { MediaQuery } from 'svelte/reactivity';
   import { beforeNavigate, goto } from '$app/navigation';
@@ -17,6 +17,7 @@
   import { dropTarget } from '#lib/intake/drop.ts';
   import { pickFiles } from '#lib/intake/pick.ts';
   import { PhotoLibrary } from '#lib/library/photos.svelte.ts';
+  import { takePng } from '#lib/library/use.ts';
   import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toasts, type ToastData } from '#lib/ui/toasts.svelte.ts';
@@ -105,6 +106,7 @@
   });
 
   const library = new PhotoLibrary();
+  onDestroy(library.listen());
   /** The buttons of messages, such as "Try again", which mean nothing once this design is closed. */
   const offers = new WeakSet<object>();
   function report(message: string, action?: ToastData['action']) {
@@ -117,6 +119,12 @@
     report
   });
   const shown = $derived(photos.shown);
+  onMount(() => {
+    const png = takePng(design.id);
+    if (!png) return;
+    const at = { x: store.doc.width / 2, y: store.doc.height / 2 };
+    photos.addAsset(png, { kind: 'add', at, frame: null, fills: false });
+  });
   const cutouts = new PhotoCutouts(store, { untilFree: () => photos.untilFree(), report });
   // svelte-ignore state_referenced_locally
   const edited = takeEdited(design.id);

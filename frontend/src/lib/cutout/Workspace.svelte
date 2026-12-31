@@ -37,8 +37,10 @@
   import CutoutToolbar from './CutoutToolbar.svelte';
   import { toPng, type Opened } from './files.ts';
   import { MagicWand } from './magicWand.svelte.ts';
+  import { MAX_PHOTO_BYTES } from '#lib/intake/files.ts';
   import Preview, { type Overlay, type Painter, type Picker } from './Preview.svelte';
   import { MAX_SOURCE_SIDE, type CutoutSession } from './session.svelte.ts';
+  import type { Saving } from './saving.svelte.ts';
   import ShapePanel from './ShapePanel.svelte';
   import SizePanel from './SizePanel.svelte';
   import WandTool from './WandTool.svelte';
@@ -54,9 +56,11 @@
      * that take parts away are offered.
      */
     forDesign?: { applying: boolean; onapply: () => void; oncancel: () => void };
+    /** Set where the picture can be saved to My PNGs. */
+    saving?: Saving;
   };
 
-  let { session, opened, onfiles, onopen, forDesign }: Props = $props();
+  let { session, opened, onfiles, onopen, forDesign, saving }: Props = $props();
 
   type Tool = 'brush' | 'wand' | 'crop' | 'shape' | 'size';
   const TOOLS = [
@@ -274,14 +278,30 @@
     session.redo();
   }
 
-  /** The PNG as it is now. */
-  async function png(): Promise<Blob> {
+  /** The PNG as it is now. With `maxBytes` it gets as many pixels as fit into that. */
+  async function png(maxBytes = Infinity): Promise<Blob> {
     session.commit();
     // An image that no tool has touched is handed back as it came.
-    if (opened.original && session.untouched) return opened.original;
+    const { original } = opened;
+    if (original && session.untouched && original.size <= maxBytes) return original;
     const picture = compose(session.input);
     if (!picture) throw new ExportError(NOTHING);
-    return toPng(picture);
+    return toPng(picture, maxBytes);
+  }
+
+  let nameField = $state<HTMLInputElement>();
+  let nameMissing = $state(false);
+  const nameNote = $props.id();
+
+  $effect(() => saving?.follow());
+
+  /** Saves to My PNGs. Resolves to whether that worked. */
+  export async function save(): Promise<boolean> {
+    if (!saving) return false;
+    const saved = !!session.name.trim() && (await saving.save(() => png(MAX_PHOTO_BYTES)));
+    nameMissing = !saved && !session.name.trim();
+    if (nameMissing) nameField?.focus();
+    return saved;
   }
 
   async function take(action: 'download' | 'copy') {
@@ -289,7 +309,7 @@
     working = action;
     try {
       if (action === 'copy') {
-        await copyPng(png);
+        await copyPng(() => png());
         toasts.show('PNG copied');
       } else {
         download(await png(), name);
@@ -333,11 +353,20 @@
     return (place ?? key).toLowerCase();
   }
 
+  const isSave = (event: KeyboardEvent) =>
+    (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && letterOf(event) === 's';
+
   function keydown(event: KeyboardEvent) {
     if (!onlyAlt(event)) alt = false;
     if (event.defaultPrevented) return;
     const target = event.target as HTMLElement;
     if (target.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+    // Also while the name is typed: the browser would save the page.
+    if (saving && isSave(event)) {
+      event.preventDefault();
+      if (!event.repeat) void save();
+      return;
+    }
     const typing = target.matches(
       'textarea, input:not([type="range"], [type="checkbox"]), [contenteditable="true"]'
     );
@@ -386,13 +415,22 @@
 />
 
 <div class="flex flex-wrap items-center gap-2 border-b border-border bg-panel px-4 py-2">
-  <input
-    class="ui-input !w-60"
-    aria-label="Name"
-    autocomplete="off"
-    spellcheck="false"
-    bind:value={session.name}
-  />
+  <div class="w-60">
+    <input
+      bind:this={nameField}
+      class="ui-input"
+      aria-label="Name"
+      aria-invalid={nameMissing ? true : undefined}
+      aria-describedby={nameMissing ? nameNote : undefined}
+      autocomplete="off"
+      spellcheck="false"
+      bind:value={session.name}
+      oninput={() => (nameMissing = false)}
+    />
+    {#if nameMissing}
+      <p id={nameNote} class="text-xs text-danger" role="alert">Enter a name to save it.</p>
+    {/if}
+  </div>
   <IconButton
     label="Undo"
     shortcut="Ctrl+Z"
@@ -422,6 +460,9 @@
     <Button loading={working === 'copy'} disabled={working !== null} onclick={() => take('copy')}>
       Copy
     </Button>
+    {#if saving}
+      <Button loading={saving.busy} title="Save to My PNGs (Ctrl+S)" onclick={save}>Save</Button>
+    {/if}
     <Button
       variant={session.isCut && !forDesign ? 'primary' : 'secondary'}
       loading={working === 'download'}

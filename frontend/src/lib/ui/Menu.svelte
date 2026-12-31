@@ -39,7 +39,7 @@
     aria-label={name}
     {disabled}
   >
-    {#if icon}{@render icon()}{:else}{label}{/if}
+    {#if icon}{@render icon()}{:else}<span class="truncate">{label}</span>{/if}
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
     <DropdownMenu.Content

@@ -203,7 +203,19 @@ export class CutoutSession {
 
   get canUndo() {
     void this.#steps;
-    return this.#history.canUndo || this.#before !== null || !!this.#stroke?.box;
+    return this.#history.canUndo || this.isChanging;
+  }
+
+  /** Whether a stroke or a drag is still going on that has changed something. */
+  get isChanging() {
+    void this.#steps;
+    return this.#before !== null || !!this.#stroke?.box;
+  }
+
+  /** The last thing done. The same one again when what came after it is undone. */
+  get lastStep(): object | undefined {
+    void this.#steps;
+    return this.#history.last;
   }
 
   get canRedo() {

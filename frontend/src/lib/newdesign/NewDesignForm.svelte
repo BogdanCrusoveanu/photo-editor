@@ -11,6 +11,9 @@
   import { toasts } from '#lib/ui/toasts.svelte.ts';
   import { NewDesign, type Background } from './form.svelte.ts';
 
+  /** `oncreated` hears of the design before it opens. */
+  let { oncreated }: { oncreated?: (id: string) => void } = $props();
+
   const form = new NewDesign();
   let creating = $state(false);
 
@@ -41,6 +44,7 @@
     try {
       const { id } = await createDesign(form.doc());
       form.remember();
+      oncreated?.(id);
       await goto(resolve('/design/[id]', { id }));
     } catch (error) {
       toasts.show(failure(error));

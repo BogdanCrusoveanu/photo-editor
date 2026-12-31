@@ -7,6 +7,7 @@ import { openAs, openImage, toPng, type Opened } from '#lib/cutout/files.ts';
 import { maskOf } from '#lib/cutout/finish.ts';
 import { CutoutSession } from '#lib/cutout/session.svelte.ts';
 import { MAX_PHOTO_BYTES } from '#lib/intake/files.ts';
+import { announce } from '#lib/library/changes.ts';
 import { cutoutName, saveCutout } from '#lib/library/cutouts.ts';
 import { ExportError } from './export/errors.ts';
 import { openDesign } from './open.ts';
@@ -69,10 +70,30 @@ async function openOriginal({ sourceAssetId }: Asset) {
   }
 }
 
+type OpenedPhoto = Pick<Editing, 'session' | 'opened' | 'source'> & { asset: Asset };
+
 /**
- * Opens a photo of a saved design. A cutout is opened as its original with the same parts taken away,
- * so that these can be brought back.
+ * Opens a photo or PNG. A cutout is opened as its original with the same parts taken away, so that
+ * these can be brought back.
  */
+export async function openForEdit(id: string): Promise<OpenedPhoto> {
+  const { asset, file } = await openAsset(id);
+  const name = asset.kind === 'cutout' ? asset.name : cutoutName(asset.name);
+  const original = await openOriginal(asset);
+  if (original) {
+    const opened = await openImage(original.file);
+    const cutout = await openAs(file, opened.pixels);
+    const mask = cutout && maskOf(opened.pixels, cutout);
+    if (mask) {
+      const session = new CutoutSession(opened.pixels, name, mask);
+      return { asset, session, opened, source: original.asset };
+    }
+  }
+  const opened = await openImage(file);
+  return { asset, session: new CutoutSession(opened.pixels, name), opened, source: asset };
+}
+
+/** Opens a photo of a saved design. */
 export async function openPhoto(designId: string, itemId: string): Promise<Editing> {
   const design = await openDesign(designId);
   if (design.state === 'notFound') throw new EditError('The design was not found.', false);
@@ -87,23 +108,9 @@ export async function openPhoto(designId: string, itemId: string): Promise<Editi
 
   const from = item.content.assetId;
   try {
-    const shown = await openAsset(from);
-    const name = shown.asset.kind === 'cutout' ? shown.asset.name : cutoutName(shown.asset.name);
-    const savedName = shown.asset.kind === 'cutout' ? name : null;
-    const place = { designId, itemId, from, savedName };
-    const original = await openOriginal(shown.asset);
-    if (original) {
-      const opened = await openImage(original.file);
-      const cutout = await openAs(shown.file, opened.pixels);
-      const mask = cutout && maskOf(opened.pixels, cutout);
-      if (mask) {
-        const session = new CutoutSession(opened.pixels, name, mask);
-        return { ...place, session, opened, source: original.asset };
-      }
-    }
-    const opened = await openImage(shown.file);
-    const session = new CutoutSession(opened.pixels, name);
-    return { ...place, session, opened, source: shown.asset };
+    const { asset, session, opened, source } = await openForEdit(from);
+    const savedName = asset.kind === 'cutout' ? asset.name : null;
+    return { designId, itemId, from, savedName, session, opened, source };
   } catch (error) {
     if (!(error instanceof ApiError)) console.error(error);
     throw new EditError(error instanceof Error ? error.message : 'Try again.', true);
@@ -123,7 +130,8 @@ export async function applyEdit(
   if (!session.canUndo) {
     const name = session.name.trim();
     if (savedName !== null && name && name !== savedName) {
-      await patch<Asset>(`/api/assets/${encodeURIComponent(from)}`, { name });
+      const renamed = await patch<Asset>(`/api/assets/${encodeURIComponent(from)}`, { name });
+      announce({ renamed });
       signal.throwIfAborted();
     }
     return;

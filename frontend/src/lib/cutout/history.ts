@@ -25,6 +25,11 @@ export class History<Values> {
     private readonly maxBytes = MAX_BYTES
   ) {}
 
+  /** The step that `undo` would take back. */
+  get last(): Step<Values> | undefined {
+    return this.past.at(-1);
+  }
+
   get canUndo() {
     return this.past.length > 0;
   }

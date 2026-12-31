@@ -162,9 +162,10 @@ export class PhotoAdder {
     };
   }
 
-  /** A photo that the server has already. */
+  /** One that the server has already. A PNG goes on top, as filling the design would cut it off. */
   addAsset(asset: Asset, target = this.targetAt()) {
-    this.#put(target, [toPhoto(asset)]);
+    const isPng = asset.kind === 'cutout' && target.kind === 'add';
+    this.#put(isPng ? { ...target, onTop: true } : target, [toPhoto(asset)]);
   }
 
   /** Uploads the files, and then adds those that arrived as one undo step. */
