@@ -1,11 +1,12 @@
 // One image in the PNG creator: its pixels, what the tools say about it, and undo.
 
 import type { ShapeSpec } from '#lib/doc/types.ts';
-import { grown, inside, union, type Box } from './boxes.ts';
+import { grown, inside, overlap, union, type Box } from './boxes.ts';
 import { Stroke, type Brush, type Point } from './brush.ts';
 import { regionOf, type ComposeInput, type Pixels, type Size } from './compose.ts';
 import { cleanBox, reachOf, refineBox, refinedBox, smaller, type Edges } from './edges.ts';
 import { History, type Step } from './history.ts';
+import { applySelection, SELECTION_REACH, type Selection, type WandMode } from './wand.ts';
 
 /** The longest side of an image. A larger one is scaled down when it is opened. */
 export const MAX_SOURCE_SIDE = 4096;
@@ -48,6 +49,8 @@ export function lockedSize(region: Size, side: 'width' | 'height', length: numbe
   return size;
 }
 
+type MaskStep = Extract<Step<Values>, { kind: 'mask' }>;
+
 export class CutoutSession {
   readonly source: Pixels;
   /** One byte per pixel, 255 = keep. Change it with `changeMask` and the strokes only. */
@@ -78,6 +81,8 @@ export class CutoutSession {
   /** The stroke that is being painted. */
   #stroke: Stroke | null = null;
   #opaque: Uint8Array | null = null;
+  /** The last click of the wand, the step it made, and the version of the history right after it. */
+  #selected: { click: object; step: MaskStep | null; version: number } | null = null;
 
   constructor(source: Pixels, name: string) {
     this.source = source;
@@ -291,6 +296,47 @@ export class CutoutSession {
     if (before.every((keep, i) => keep === after[i])) return;
     this.#write(box, after);
     this.#history.push({ kind: 'mask', box, before, after: after.slice() });
+    this.#steps++;
+  }
+
+  /** Whether `click` was the last thing done, so that another selection can take its place. */
+  canReselect(click: object): boolean {
+    const last = this.#selected;
+    return (
+      last?.click === click &&
+      last.version === this.#history.version &&
+      !this.#stroke &&
+      !this.#before
+    );
+  }
+
+  /**
+   * Removes or brings back what the wand selected, in one step. The same `click` again replaces what
+   * it did before, if nothing else was done since.
+   */
+  select(selection: Selection, mode: WandMode, click: object) {
+    this.commit();
+    const old = this.canReselect(click) ? this.#selected!.step : null;
+    let step: MaskStep | null = null;
+    const reach = selection.box && grown(selection.box, SELECTION_REACH);
+    const both = union(reach, old?.box ?? null);
+    const box = both && overlap(both, this.#start.crop);
+    if (box) {
+      const now = this.#read(this.mask, box);
+      const before = old ? now.slice() : now;
+      if (old) {
+        for (let y = 0; y < old.box.h; y++) {
+          const row = old.before.subarray(y * old.box.w, (y + 1) * old.box.w);
+          before.set(row, (old.box.y - box.y + y) * box.w + old.box.x - box.x);
+        }
+      }
+      const after = applySelection(before, this.#read(selection.data, box), box.w, box.h, mode);
+      if (now.some((keep, i) => keep !== after[i])) this.#write(box, after);
+      if (before.some((keep, i) => keep !== after[i])) step = { kind: 'mask', box, before, after };
+    }
+    if (old) this.#history.dropLast();
+    if (step) this.#history.push(step);
+    this.#selected = { click, step, version: this.#history.version };
     this.#steps++;
   }
 

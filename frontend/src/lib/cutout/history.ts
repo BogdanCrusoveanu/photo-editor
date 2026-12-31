@@ -17,6 +17,8 @@ export class History<Values> {
   private past: Step<Values>[] = [];
   private future: Step<Values>[] = [];
   private bytes = 0;
+  /** Another number after every change. */
+  version = 0;
 
   constructor(
     private readonly maxSteps = MAX_STEPS,
@@ -32,6 +34,7 @@ export class History<Values> {
   }
 
   push(step: Step<Values>) {
+    this.version++;
     for (const dropped of this.future) this.bytes -= bytesOf(dropped);
     this.future = [];
     this.past.push(step);
@@ -41,8 +44,16 @@ export class History<Values> {
     }
   }
 
+  /** Forgets the last step, for one that takes its place. */
+  dropLast() {
+    const step = this.past.pop();
+    if (step) this.bytes -= bytesOf(step);
+    this.version++;
+  }
+
   /** The step to take back. */
   undo() {
+    this.version++;
     const step = this.past.pop();
     if (step) this.future.push(step);
     return step;
@@ -50,6 +61,7 @@ export class History<Values> {
 
   /** The step to take again. */
   redo() {
+    this.version++;
     const step = this.future.pop();
     if (step) this.past.push(step);
     return step;

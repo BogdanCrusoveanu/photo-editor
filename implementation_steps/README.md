@@ -137,7 +137,7 @@ Status: `todo` · `doing` · `blocked` · `refinement` · `done`. Size: S = smal
 | [081](stories/done/081-background-removal-api.md) | Background removal: backend | 020 | L | done |
 | [082](stories/done/082-auto-cutout.md) | Background removal: PNG creator | 080, 081 | M | done |
 | [083](stories/done/083-erase-restore-brush.md) | Erase and restore brush | 080 | M | done |
-| [084](stories/todo/084-magic-wand.md) | Remove a colour with one click | 083 | M | todo |
+| [084](stories/done/084-magic-wand.md) | Remove a colour with one click | 083 | M | done |
 | [085](stories/todo/085-cutout-in-editor.md) | Remove a background in the editor | 051, 082, 086 | M | todo |
 | [086](stories/todo/086-my-pngs.md) | My PNGs: save, name, search, reuse | 021, 050, 080 | L | todo |
 | [087](stories/todo/087-suggest-cutout.md) | Detect the subject and suggest the shape | 082, 084 | L | todo |

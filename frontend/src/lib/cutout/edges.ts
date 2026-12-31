@@ -168,6 +168,36 @@ function nearRemoved(mask: Uint8Array, width: number, height: number): Uint8Arra
   return near;
 }
 
+/** Whether a removed pixel is at most `REACH` away from this one on both axes. Nearest rows first. */
+function isNearRemoved(mask: Uint8Array, width: number, height: number, i: number): boolean {
+  const x = i % width;
+  const y = (i - x) / width;
+  const left = Math.max(0, x - REACH);
+  const right = Math.min(width - 1, x + REACH);
+  for (let step = 0; step <= REACH; step++) {
+    for (const row of step === 0 ? [y] : [y - step, y + step]) {
+      if (row < 0 || row >= height) continue;
+      for (let k = row * width + left; k <= row * width + right; k++)
+        if (mask[k] === 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Fewer than one half-transparent pixel in so many are looked at one by one. */
+const FEW = 500;
+
+/** The half-transparent pixels of the edge, in rising order. */
+function edgePixels(mask: Uint8Array, width: number, height: number): number[] {
+  const soft: number[] = [];
+  for (let i = 0; i < mask.length; i++) if (mask[i]! > 0 && mask[i]! < 255) soft.push(i);
+  if (soft.length < mask.length / FEW) {
+    return soft.filter((i) => isNearRemoved(mask, width, height, i));
+  }
+  const near = nearRemoved(mask, width, height);
+  return soft.filter((i) => near[i] === 1);
+}
+
 /**
  * The image in which every half-transparent pixel of the edge has the colour of the nearest fully
  * kept one (those inside the subject keep theirs), so that nothing of the old background shines through. Transparency stays as it is. It is
@@ -177,8 +207,11 @@ export function cleanFringe(source: Pixels, mask: Uint8Array): Pixels {
   // Without a removed pixel there is no edge, and nothing to work out.
   if (!mask.includes(0)) return source;
   const { width, height, data } = source;
-  const edge = nearRemoved(mask, width, height);
-  const soft = (i: number) => mask[i]! > 0 && mask[i]! < 255 && edge[i] === 1;
+  const edge = edgePixels(mask, width, height);
+  if (edge.length === 0) return source;
+  /** 1 for each pixel of the edge. */
+  const isEdge = new Uint8Array(mask.length);
+  for (const i of edge) isEdge[i] = 1;
   const kept = (i: number) => mask[i] === 255 && data[i * 4 + 3] === 255;
 
   /** 1 for each pixel that has its colour. */
@@ -202,9 +235,7 @@ export function cleanFringe(source: Pixels, mask: Uint8Array): Pixels {
   };
 
   // The first ring: half-transparent pixels that touch a fully kept one.
-  for (let i = 0; i < mask.length; i++) {
-    if (soft(i)) around(i, (next) => kept(next) && consider(i, next));
-  }
+  for (const i of edge) around(i, (next) => kept(next) && consider(i, next));
   if (found.size === 0) return source;
 
   const cleaned = data.slice();
@@ -217,7 +248,7 @@ export function cleanFringe(source: Pixels, mask: Uint8Array): Pixels {
       cleaned.set(data.subarray(seed * 4, seed * 4 + 3), i * 4);
     }
     for (const [i, { seed }] of ring) {
-      around(i, (next) => !reached[next] && soft(next) && consider(next, seed));
+      around(i, (next) => !reached[next] && isEdge[next] === 1 && consider(next, seed));
     }
   }
   return { width, height, data: cleaned };

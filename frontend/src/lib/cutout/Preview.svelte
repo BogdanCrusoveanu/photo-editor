@@ -33,6 +33,9 @@
     oncancel: () => void;
   };
 
+  /** What a click does on the picture. The point is in pixels of the picture that is shown. */
+  export type Picker = (point: { x: number; y: number }, pressed: PointerEvent) => void;
+
   type Props = {
     picture: Pixels;
     /** The picture as it was, to compare with. `null`: nothing is compared. */
@@ -45,6 +48,10 @@
     overlay: Overlay | null;
     /** One finger or the main button paints, instead of moving the picture. */
     painter?: Painter | null;
+    /** A click, or a tap with one finger. Dragging still moves the picture. */
+    onpick?: Picker | null;
+    /** Whether a click is still being worked out. */
+    busy?: boolean;
     /** The zoom that is on, for the top bar. */
     zoom?: number;
   };
@@ -57,6 +64,8 @@
     background,
     overlay,
     painter = null,
+    onpick = null,
+    busy = false,
     zoom = $bindable(1)
   }: Props = $props();
 
@@ -163,6 +172,10 @@
 
   /** The pointer that paints. */
   let painting: { id: number; type: string } | null = null;
+  /** How far a click may move and still be one, in pixels of the screen. */
+  const slack = (event: PointerEvent) => (event.pointerType === 'mouse' ? 4 : 10);
+  /** The pointer that may be clicking. */
+  let picking: PointerEvent | null = null;
   /** Where the circle of the brush is. */
   let hover = $state.raw<{ x: number; y: number } | null>(null);
 
@@ -197,6 +210,8 @@
     }
     stage.setPointerCapture(event.pointerId);
     const paints = painter && event.button === 0 && pointers.size === 0;
+    // A second finger makes it a pinch.
+    picking = onpick && !painter && event.button === 0 && pointers.size === 0 ? event : null;
     pointers.set(event.pointerId, at(event));
     if (!paints) return;
     painting = { id: event.pointerId, type: event.pointerType };
@@ -217,6 +232,11 @@
     }
     const from = pointers.get(event.pointerId);
     if (!from) return;
+    if (picking?.pointerId === event.pointerId) {
+      const moved = Math.hypot(event.clientX - picking.clientX, event.clientY - picking.clientY);
+      if (moved <= slack(event)) return;
+      picking = null;
+    }
     const to = at(event);
     pointers.set(event.pointerId, to);
     fitted = false;
@@ -239,6 +259,12 @@
       stopPainting(kept);
     }
     pointers.delete(event.pointerId);
+    if (picking?.pointerId === event.pointerId) {
+      // The keys count that were held when it began.
+      const pressed = picking;
+      picking = null;
+      if (event.type === 'pointerup') onpick?.(onPicture(event), pressed);
+    }
   }
 
   /** Scroll pans, and pinch or Mod+wheel zooms at the pointer. */
@@ -295,11 +321,22 @@
       pointers.delete(painting.id);
       return stopPainting(false);
     }
+    if (picking) {
+      pointers.delete(picking.pointerId);
+      picking = null;
+      return true;
+    }
     if (!drag) return false;
     drag = null;
     overlay?.oncancel();
     return true;
   }
+
+  const cursor = $derived.by(() => {
+    if (painter && painter.size * view.zoom >= 8) return 'none';
+    if (onpick && busy) return 'progress';
+    return painter || onpick ? 'crosshair' : null;
+  });
 
   const boxStyle = $derived.by(() => {
     if (!overlay) return '';
@@ -313,9 +350,10 @@
   bind:clientWidth={width}
   bind:clientHeight={height}
   class="relative size-full touch-none overflow-hidden"
-  style:cursor={painter ? (painter.size * view.zoom < 8 ? 'crosshair' : 'none') : null}
+  style:cursor
   role="group"
   aria-label="Preview"
+  aria-busy={busy}
   onpointerdown={pointerdown}
   onpointermove={pointermove}
   onpointerup={release}

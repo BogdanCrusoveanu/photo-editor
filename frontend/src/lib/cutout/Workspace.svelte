@@ -9,7 +9,8 @@
   import Scaling from '@lucide/svelte/icons/scaling';
   import Shapes from '@lucide/svelte/icons/shapes';
   import Undo from '@lucide/svelte/icons/undo-2';
-  import { untrack } from 'svelte';
+  import Wand from '@lucide/svelte/icons/wand-sparkles';
+  import { onDestroy, untrack } from 'svelte';
   import { ExportError } from '#lib/editor/export/errors.ts';
   import { fileName } from '#lib/editor/export/fileName.ts';
   import { copyPng, download } from '#lib/editor/export/save.ts';
@@ -35,10 +36,12 @@
   import CropPanel from './CropPanel.svelte';
   import CutoutToolbar from './CutoutToolbar.svelte';
   import { toPng, type Opened } from './files.ts';
-  import Preview, { type Overlay, type Painter } from './Preview.svelte';
+  import { MagicWand } from './magicWand.svelte.ts';
+  import Preview, { type Overlay, type Painter, type Picker } from './Preview.svelte';
   import { MAX_SOURCE_SIDE, type CutoutSession } from './session.svelte.ts';
   import ShapePanel from './ShapePanel.svelte';
   import SizePanel from './SizePanel.svelte';
+  import WandTool from './WandTool.svelte';
 
   type Props = {
     session: CutoutSession;
@@ -50,9 +53,10 @@
 
   let { session, opened, onfiles, onopen }: Props = $props();
 
-  type Tool = 'brush' | 'crop' | 'shape' | 'size';
+  type Tool = 'brush' | 'wand' | 'crop' | 'shape' | 'size';
   const TOOLS = [
     { id: 'brush', label: 'Brush', icon: Brush },
+    { id: 'wand', label: 'Wand', icon: Wand },
     { id: 'crop', label: 'Crop', icon: Crop },
     { id: 'shape', label: 'Shape', icon: Shapes },
     { id: 'size', label: 'Size', icon: Scaling }
@@ -75,8 +79,10 @@
     hardness: 100,
     mode: 'erase'
   });
+  const wand = new MagicWand(untrack(() => session));
+  onDestroy(() => wand.destroy());
   let showRemoved = $state(false);
-  /** Whether Alt is held, which switches what the brush does. */
+  /** Whether Alt is held, which switches what the brush and the wand do. */
   let alt = $state(false);
   let preview = $state<ReturnType<typeof Preview>>();
   let zoom = $state(1);
@@ -89,6 +95,11 @@
 
   const otherMode = (switched: boolean) =>
     !switched ? brush.mode : brush.mode === 'erase' ? 'restore' : 'erase';
+
+  const otherWandMode = (switched: boolean) =>
+    !switched ? wand.mode : wand.mode === 'remove' ? 'restore' : 'remove';
+  /** Whether the tool takes away or brings back parts, and so works on the crop, pixel by pixel. */
+  const masking = $derived(tool === 'brush' || tool === 'wand');
 
   const placing = $derived(tool === 'shape' && session.values.placement !== null);
   const full = $derived({ x: 0, y: 0, w: session.source.width, h: session.source.height });
@@ -107,20 +118,19 @@
 
   /**
    * What the preview shows. While a box is dragged, that is the picture under the box. The brush
-   * paints on the crop, pixel by pixel.
+   * and the wand work on the crop, pixel by pixel.
    */
   function shownInput(input: ComposeInput): ComposeInput {
     const plain = { shape: null, placement: null, size: null, trim: false };
     if (tool === 'crop') return { ...input, ...plain, crop: full };
-    if (placing || tool === 'brush') return { ...input, ...plain };
+    if (placing || masking) return { ...input, ...plain };
     return input;
   }
 
   /** Changes only when the preview must be made again, so that a dragged box costs nothing. */
   const settingsKey = $derived.by(() => {
     const rest = { ...shownInput(session.settings), source: null, mask: null };
-    const brushing = tool === 'brush' && { showRemoved };
-    return JSON.stringify([rest, session.values.edges, brushing]);
+    return JSON.stringify([rest, session.values.edges, masking && { showRemoved }]);
   });
   const shownKey = $derived(`${session.maskVersion} ${settingsKey}`);
 
@@ -129,8 +139,8 @@
   /** The settings that `shown` was made with. */
   let drawnKey = '';
 
-  /** The crop as the brush paints on it. Only where the mask changed, if nothing else did. */
-  function drawBrushed(key: string) {
+  /** The crop as the brush and the wand work on it. Only where the mask changed, if nothing else did. */
+  function drawMasked(key: string) {
     const changed = session.takeChanged();
     const { crop } = session.values;
     const input = session.input;
@@ -153,8 +163,8 @@
     const key = settingsKey;
     // Once per frame, however often a slider moves.
     const frame = requestAnimationFrame(() => {
-      if (tool === 'brush') {
-        drawBrushed(key);
+      if (masking) {
+        drawMasked(key);
         drawnKey = key;
         return;
       }
@@ -238,6 +248,26 @@
     };
   });
 
+  const pick = $derived.by<Picker | null>(() => {
+    if (tool !== 'wand') return null;
+    const { crop } = session.values;
+    return (point, event) => {
+      if (point.x < 0 || point.y < 0 || point.x >= crop.w || point.y >= crop.h) return;
+      const onImage = { x: point.x + crop.x, y: point.y + crop.y };
+      void wand.clickAt(onImage, otherWandMode(onlyAlt(event)));
+    };
+  });
+
+  function undo() {
+    // A click that is still being worked out is what there is to take back.
+    if (!wand.cancel()) session.undo();
+  }
+
+  function redo() {
+    wand.cancel();
+    session.redo();
+  }
+
   /** The PNG as it is now. */
   async function png(): Promise<Blob> {
     session.commit();
@@ -272,7 +302,10 @@
 
   function open(next: Tool | null) {
     // A stroke or a drag that is still going on ends with its tool.
-    if (tool !== next) session.commit();
+    if (tool !== next) {
+      session.commit();
+      wand.cancel();
+    }
     tool = next;
   }
   const choose = (next: Tool) => open(tool === next ? null : next);
@@ -303,7 +336,7 @@
       'textarea, input:not([type="range"], [type="checkbox"]), [contenteditable="true"]'
     );
     if (typing) return;
-    if (event.key === 'Alt' && onlyAlt(event) && tool === 'brush') {
+    if (event.key === 'Alt' && onlyAlt(event) && masking) {
       alt = true;
       // Windows would go to the menu of the browser.
       event.preventDefault();
@@ -312,8 +345,8 @@
     const mod = event.ctrlKey || event.metaKey;
     const key = letterOf(event);
 
-    if (mod && key === 'z' && !event.shiftKey) session.undo();
-    else if (mod && (key === 'y' || (key === 'z' && event.shiftKey))) session.redo();
+    if (mod && key === 'z' && !event.shiftKey) undo();
+    else if (mod && (key === 'y' || (key === 'z' && event.shiftKey))) redo();
     else if (mod && (key === '=' || key === '+')) preview?.zoomTo(zoom * 1.25);
     else if (mod && key === '-') preview?.zoomTo(zoom / 1.25);
     else if (mod && event.code === 'Digit0') preview?.zoomTo(1);
@@ -322,6 +355,7 @@
     else if (key === 'c') choose('crop');
     else if (key === 'b') useBrush('erase');
     else if (key === 'r') useBrush('restore');
+    else if (key === 'w') choose('wand');
     else if (tool === 'brush' && event.code === 'BracketLeft') resize(-1);
     else if (tool === 'brush' && event.code === 'BracketRight') resize(1);
     else if (key === 'x') holding = true;
@@ -356,17 +390,12 @@
   <IconButton
     label="Undo"
     shortcut="Ctrl+Z"
-    disabled={!session.canUndo}
-    onclick={() => session.undo()}
+    disabled={!session.canUndo && !wand.pending}
+    onclick={undo}
   >
     <Undo size={16} />
   </IconButton>
-  <IconButton
-    label="Redo"
-    shortcut="Ctrl+Shift+Z"
-    disabled={!session.canRedo}
-    onclick={() => session.redo()}
-  >
+  <IconButton label="Redo" shortcut="Ctrl+Shift+Z" disabled={!session.canRedo} onclick={redo}>
     <Redo size={16} />
   </IconButton>
   <div class="flex items-center">
@@ -427,6 +456,8 @@
 
     {#if tool === 'brush'}
       <BrushTool bind:brush bind:showRemoved mode={otherMode(alt)} />
+    {:else if tool === 'wand'}
+      <WandTool {wand} bind:showRemoved mode={otherWandMode(alt)} />
     {:else if tool === 'crop'}
       <CropPanel {session} bind:choice={cropChoice} />
     {:else if tool === 'shape'}
@@ -473,6 +504,8 @@
         background={session.background}
         {overlay}
         {painter}
+        onpick={pick}
+        busy={wand.busy}
       />
       <p
         class="pointer-events-none absolute bottom-2 left-2 rounded-control bg-panel px-2 py-1 text-xs text-muted tabular-nums"
